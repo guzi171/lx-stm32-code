@@ -45,6 +45,12 @@ uint32_t *buffer1 = NULL;
 uint32_t *buffer2 = NULL;
 
 QueueHandle_t xQueue1 = NULL;
+QueueHandle_t xQueue2 = NULL;
+
+uint32_t dma_block = 0;	// 0-buffer1    1-buffer2 (adc块)
+
+
+
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -61,6 +67,13 @@ osThreadId_t defaultTaskHandle;
 const osThreadAttr_t defaultTask_attributes = {
   .name = "defaultTask",
   .stack_size = 128 * 4,
+  .priority = (osPriority_t) osPriorityAboveNormal,
+};
+
+osThreadId_t adcTaskHandle;
+const osThreadAttr_t adcTask_attributes = {
+  .name = "adcTask",
+  .stack_size = 128 * 4,
   .priority = (osPriority_t) osPriorityNormal,
 };
 
@@ -70,7 +83,7 @@ const osThreadAttr_t defaultTask_attributes = {
 /* USER CODE END FunctionPrototypes */
 
 void StartDefaultTask(void *argument);
-
+void AdcDefaultTask(void *argument);
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
 /**
@@ -102,6 +115,7 @@ void MX_FREERTOS_Init(void) {
   /* Create the thread(s) */
   /* creation of defaultTask */
   defaultTaskHandle = osThreadNew(StartDefaultTask, NULL, &defaultTask_attributes);
+  adcTaskHandle = osThreadNew(AdcDefaultTask, NULL, &adcTask_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
@@ -156,7 +170,14 @@ void StartDefaultTask(void *argument)
 	xQueue1 = xQueueCreate(10, sizeof(uint32_t));
 	if (NULL == xQueue1)
 	{
-		printf("create queue fail\r\n");
+		printf("create queue1 fail\r\n");
+		return ;
+	}
+	
+	xQueue2 = xQueueCreate(10, sizeof(uint32_t));
+	if (NULL == xQueue2)
+	{
+		printf("create queue2 fail\r\n");
 		return ;
 	}
 
@@ -199,13 +220,59 @@ void StartDefaultTask(void *argument)
 	uint32_t rx_test2 = 0;
 	if (pdPASS == xQueueReceive(xQueue1, &rx_test2, portMAX_DELAY))
 	{
-		printf("rx_test2: 0x%x\r\n", rx_test2);
+//		printf("rx_test2: 0x%x\r\n", rx_test2);
+	}
+	
+	uint32_t send_data = 0;
+	// 双缓冲区
+	if (0 == dma_block)
+	{
+		dma_block = 1;
+		HAL_ADC_Start_DMA(&hadc1, buffer2, BUFFER_SIZE);
+//		printf("buffer1 %d\r\n", buffer1[0]);
+		
+		send_data = 1;
+		xQueueSend(xQueue2, &send_data, 0);
+	}
+	else if (1 == dma_block)
+	{
+		dma_block = 0;
+		HAL_ADC_Start_DMA(&hadc1, buffer1, BUFFER_SIZE);
+//		printf("buffer2 %d\r\n", buffer2[0]);
+		
+		send_data = 2;
+		xQueueSend(xQueue2, &send_data, 0);
 	}
 
-
-	osDelay(1000);
+//	osDelay(1000);
   }
   /* USER CODE END StartDefaultTask */
+}
+
+void AdcDefaultTask(void *argument)
+{
+	uint32_t rx1 =0;
+	
+	char *name 					= "buffer0";
+	uint32_t adc_value 			= 0;
+	for(;;)
+	{
+		xQueueReceive(xQueue2, &rx1, portMAX_DELAY);
+	
+		if (1 == rx1)
+		{
+			name      = "buffer1";
+			adc_value = buffer1[0];
+		}
+		else if (2 == rx1)
+		{
+			name      = "buffer2";
+			adc_value = buffer2[0];
+		}
+		
+		uint32_t vpp = adc_value * 3300 / 4095;
+		printf("name: %s  adc_value: %d  vpp: %d\r\n",name, adc_value, vpp);
+	}
 }
 
 /* Private application code --------------------------------------------------*/
