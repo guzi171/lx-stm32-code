@@ -67,14 +67,14 @@ osThreadId_t defaultTaskHandle;
 const osThreadAttr_t defaultTask_attributes = {
   .name = "defaultTask",
   .stack_size = 128 * 4,
-  .priority = (osPriority_t) osPriorityAboveNormal,
+  .priority = (osPriority_t) osPriorityHigh,
 };
 
 osThreadId_t adcTaskHandle;
 const osThreadAttr_t adcTask_attributes = {
   .name = "adcTask",
   .stack_size = 128 * 4,
-  .priority = (osPriority_t) osPriorityNormal,
+  .priority = (osPriority_t) osPriorityLow,
 };
 
 /* Private function prototypes -----------------------------------------------*/
@@ -110,6 +110,19 @@ void MX_FREERTOS_Init(void) {
 
   /* USER CODE BEGIN RTOS_QUEUES */
   /* add queues, ... */
+	xQueue1 = xQueueCreate(10, sizeof(uint32_t));
+	if (NULL == xQueue1)
+	{
+		printf("create queue1 fail\r\n");
+		return ;
+	}
+	
+	xQueue2 = xQueueCreate(10, sizeof(uint32_t));
+	if (NULL == xQueue2)
+	{
+		printf("create queue2 fail\r\n");
+		return ;
+	}
   /* USER CODE END RTOS_QUEUES */
 
   /* Create the thread(s) */
@@ -167,19 +180,6 @@ void StartDefaultTask(void *argument)
         buffer2[0]);
 
 
-	xQueue1 = xQueueCreate(10, sizeof(uint32_t));
-	if (NULL == xQueue1)
-	{
-		printf("create queue1 fail\r\n");
-		return ;
-	}
-	
-	xQueue2 = xQueueCreate(10, sizeof(uint32_t));
-	if (NULL == xQueue2)
-	{
-		printf("create queue2 fail\r\n");
-		return ;
-	}
 
 	// 启动ADC转换
 	// &hadc1  : adc句柄地址
@@ -221,29 +221,28 @@ void StartDefaultTask(void *argument)
 	if (pdPASS == xQueueReceive(xQueue1, &rx_test2, portMAX_DELAY))
 	{
 //		printf("rx_test2: 0x%x\r\n", rx_test2);
-	}
-	
-	uint32_t send_data = 0;
-	// 双缓冲区
-	if (0 == dma_block)
-	{
-		dma_block = 1;
-		HAL_ADC_Start_DMA(&hadc1, buffer2, BUFFER_SIZE);
-//		printf("buffer1 %d\r\n", buffer1[0]);
-		
-		send_data = 1;
-		xQueueSend(xQueue2, &send_data, 0);
-	}
-	else if (1 == dma_block)
-	{
-		dma_block = 0;
-		HAL_ADC_Start_DMA(&hadc1, buffer1, BUFFER_SIZE);
-//		printf("buffer2 %d\r\n", buffer2[0]);
-		
-		send_data = 2;
-		xQueueSend(xQueue2, &send_data, 0);
-	}
 
+		uint32_t send_data = 0;
+		// 双缓冲区
+		if (0 == dma_block)
+		{
+			dma_block = 1;
+			send_data = 1;
+			xQueueSend(xQueue2, &send_data, portMAX_DELAY);
+
+			HAL_ADC_Start_DMA(&hadc1, buffer2, BUFFER_SIZE);
+	//		printf("buffer1 %d\r\n", buffer1[0]);
+		}
+		else if (1 == dma_block)
+		{
+			dma_block = 0;
+			send_data = 2;
+			xQueueSend(xQueue2, &send_data, portMAX_DELAY);
+
+			HAL_ADC_Start_DMA(&hadc1, buffer1, BUFFER_SIZE);
+	//		printf("buffer2 %d\r\n", buffer2[0]);
+		}
+	}
 //	osDelay(1000);
   }
   /* USER CODE END StartDefaultTask */

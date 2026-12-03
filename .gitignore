@@ -27,6 +27,7 @@
 # Keil Project screen layout file
 *.uvguix.*
 *.uvproj.*
+*.scvd
 
 # JLink file
 JLinkLog.txt
