@@ -1,0 +1,194 @@
+<mxfile host="embed.diagrams.net" agent="NoteBoard">
+  <diagram id="diagram_1" name="第 1 页">
+    <mxGraphModel dx="1420" dy="960" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="1600" background="none" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- ==================== 原来程序 ==================== -->
+        <mxCell id="orig_title" value="&lt;b&gt;原来程序（初阶 V6）&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;rounded=0;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="130" y="20" width="200" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="orig_h1" value="&lt;b&gt;中断&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="130" y="55" width="140" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="orig_h2" value="&lt;b&gt;线程A&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="355" y="55" width="150" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="orig_h3" value="&lt;b&gt;线程B&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="600" y="55" width="160" height="30" as="geometry" />
+        </mxCell>
+
+        <mxCell id="orig_1" value="DMA采集完成" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="130" y="95" width="140" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="orig_2" value="发送数据到队列1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="130" y="185" width="140" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="orig_3" value="获取队列1数据&lt;br&gt;发送数据到队列2&lt;br&gt;切换缓冲区" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="355" y="180" width="150" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="orig_4" value="接收数据并进行处理" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="600" y="185" width="160" height="50" as="geometry" />
+        </mxCell>
+
+        <mxCell id="orig_e1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="orig_1" target="orig_2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="orig_e2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="orig_2" target="orig_3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="orig_e3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="orig_3" target="orig_4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- ==================== 中阶程序（修正参考版） ==================== -->
+        <mxCell id="mid_title" value="&lt;b&gt;中阶程序（修正参考版）&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;rounded=0;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="130" y="290" width="240" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="mid_h1" value="&lt;b&gt;中断 (ISR)&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="130" y="330" width="140" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="mid_h2" value="&lt;b&gt;线程A (高优先级)&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="355" y="330" width="150" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="mid_h3" value="&lt;b&gt;线程B (低优先级)&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="595" y="330" width="170" height="30" as="geometry" />
+        </mxCell>
+
+        <!-- 步骤节点 -->
+        <mxCell id="m_isr1" value="DMA采集完成" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="130" y="375" width="140" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="m_isr2" value="发送数据到队列1&lt;br&gt;(FromISR)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="130" y="465" width="140" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="m_a1" value="获取队列1数据&lt;br&gt;(xQueueReceive)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="355" y="465" width="150" height="55" as="geometry" />
+        </mxCell>
+
+        <!-- ★ 新增：线程A Peek 检查队列2 -->
+        <mxCell id="m_a2" value="★ peek检查队列2&lt;br&gt;是否为空？" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="355" y="570" width="150" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="m_a2_wait" value="队列2非空 (B未取走)&lt;br&gt;等待队列2变空，不切DMA" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="100" y="585" width="170" height="55" as="geometry" />
+        </mxCell>
+
+        <!-- ◆ 修改：A 尝试获取互斥锁 -->
+        <mxCell id="m_a3" value="◆ 尝试获取互斥锁&lt;br&gt;(xSemaphoreTake)" style="rhombus;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="355" y="705" width="150" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="m_b_inh" value="B触发优先级继承&lt;br&gt;(临时升至A同级)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="595" y="720" width="170" height="55" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m_a3_got" value="A拿到互斥锁 (上锁成功)&lt;br&gt;(xSemaphoreTake返回)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="355" y="830" width="150" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="m_b_rel" value="B处理完数据，释放锁&lt;br&gt;(xSemaphoreGive)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="595" y="830" width="170" height="55" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m_a4" value="切换DMA接收缓冲区&lt;br&gt;(开启另一块空闲Buffer)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="350" y="925" width="160" height="55" as="geometry" />
+        </mxCell>
+
+        <!-- ● 新增：A 释放互斥锁 -->
+        <mxCell id="m_a5" value="● A释放互斥锁&lt;br&gt;(xSemaphoreGive)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="355" y="1025" width="150" height="55" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m_a6" value="发送块号到队列2&lt;br&gt;(通知线程B)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="355" y="1125" width="150" height="55" as="geometry" />
+        </mxCell>
+
+        <!-- 线程B 闭环 -->
+        <mxCell id="m_b1" value="★ peek阻塞等待队列2&lt;br&gt;(只看不取，防A跳步)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="595" y="1125" width="170" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="m_b2" value="1. 锁住数据 (Take互斥锁)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="595" y="1225" width="170" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="m_b3" value="2. 取走队列2数据 (Receive)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="595" y="1295" width="170" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="m_b4" value="3. 换算电压 + printf打印" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="595" y="1365" width="170" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="m_b5" value="4. 释放互斥锁 (Give)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="595" y="1435" width="170" height="45" as="geometry" />
+        </mxCell>
+
+        <!-- 连线 -->
+        <mxCell id="me_1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="m_isr1" target="m_isr2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="me_2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="m_isr2" target="m_a1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="me_3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="m_a1" target="m_a2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="me_4" value="非空" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=default;" edge="1" parent="1" source="m_a2" target="m_a2_wait">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="me_4_back" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.25;entryY=0.25;entryDx=0;entryDy=0;" edge="1" parent="1" source="m_a2_wait" target="m_a2">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="185" y="550" />
+              <mxPoint x="393" y="550" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="me_5" value="为空" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=default;" edge="1" parent="1" source="m_a2" target="m_a3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="me_6" value="被B占用" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=default;" edge="1" parent="1" source="m_a3" target="m_b_inh">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="me_7" value="空闲" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=default;" edge="1" parent="1" source="m_a3" target="m_a3_got">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="me_8" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="m_b_inh" target="m_b_rel">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="me_9" value="唤醒A并夺得锁" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=default;" edge="1" parent="1" source="m_b_rel" target="m_a3_got">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="me_9_next" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="m_a3_got" target="m_a4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="me_10" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="m_a4" target="m_a5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="me_11" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="m_a5" target="m_a6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="me_12" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="m_a6" target="m_b1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="me_13" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="m_b1" target="m_b2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="me_14" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="m_b2" target="m_b3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="me_15" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="m_b3" target="m_b4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="me_16" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="m_b4" target="m_b5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="me_17_loop" value="继续等下一帧" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;labelBackgroundColor=default;" edge="1" parent="1" source="m_b5" target="m_b1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="820" y="1458" />
+              <mxPoint x="820" y="1153" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

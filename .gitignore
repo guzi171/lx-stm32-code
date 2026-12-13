@@ -1,0 +1,36 @@
+# Keil Generated output files in the sub-directories .\Listings and .\Objects
+*.lst
+*.o
+*.d
+*.crf
+*.lnp
+*.axf
+*.htm
+*.build_log.htm
+*.dep
+*.iex
+*.i
+*_zi
+*.l2p
+*.fed
+*.map
+*.hex
+*.bin
+*.Bak
+
+# Keil Project screen layout file
+*.uvguix.*
+*.uvproj.*
+*.scvd
+DebugConfig/
+
+# JLink file
+JLinkLog.txt
+JLinkLog.*
+JLinkSettings.ini
+*.dbgconf
+
+# 本机 IDE 配置
+.vscode/
+.DS_Store
+Thumbs.db
