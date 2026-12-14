@@ -1,0 +1,38 @@
+# Keil Generated output files in the sub-directories .\Listings and .\Objects
+*.lst
+*.o
+*.d
+*.crf
+*.lnp
+*.axf
+*.htm
+*.build_log.htm
+*.dep
+*.iex
+*.i
+*_zi
+*.l2p
+*.fed
+*.map
+*.hex
+*.bin
+*.Bak
+
+#Keil Project screen layout file
+*.uvguix.*
+*.uvproj.*
+
+#JLINK file
+JLinkLog.txt
+*.dbgconf
+
+# 当前工程的 Keil 自动生成输出目录
+# 已跟踪文件不会因忽略规则自动退出版本控制
+/key_short_long_press/MDK-ARM/key_short_long_press/
+
+# J-Link 本机设置及编辑器临时文件
+JLinkLog.*
+JLinkSettings.ini
+.vscode/
+.DS_Store
+Thumbs.db
