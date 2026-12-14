@@ -220,27 +220,42 @@ void StartDefaultTask(void *argument)
 	uint32_t rx_test2 = 0;
 	if (pdPASS == xQueueReceive(xQueue1, &rx_test2, portMAX_DELAY))
 	{
-//		printf("rx_test2: 0x%x\r\n", rx_test2);
-
-		uint32_t send_data = 0;
-		// 双缓冲区
-		if (0 == dma_block)
+		if (0xEE == rx_test2)
 		{
-			dma_block = 1;
-			send_data = 1;
-			xQueueSend(xQueue2, &send_data, portMAX_DELAY);
-
-			HAL_ADC_Start_DMA(&hadc1, buffer2, BUFFER_SIZE);
-	//		printf("buffer1 %d\r\n", buffer1[0]);
+			printf("adc fail, err=0x%lx\r\n", hadc1.ErrorCode);
+			continue;
 		}
-		else if (1 == dma_block)
-		{
-			dma_block = 0;
-			send_data = 2;
-			xQueueSend(xQueue2, &send_data, portMAX_DELAY);
 
-			HAL_ADC_Start_DMA(&hadc1, buffer1, BUFFER_SIZE);
-	//		printf("buffer2 %d\r\n", buffer2[0]);
+		if (0xAA == rx_test2)
+		{
+			uint32_t send_data = 0;
+			// 双缓冲区
+			if (0 == dma_block)
+			{
+				if (HAL_OK == HAL_ADC_Start_DMA(&hadc1, buffer2, BUFFER_SIZE))
+				{
+					dma_block = 1;
+					send_data = 1;
+					xQueueSend(xQueue2, &send_data, portMAX_DELAY);
+				}
+				else
+				{
+					printf("adc dma switch fail\r\n");
+				}
+			}
+			else if (1 == dma_block)
+			{
+				if (HAL_OK == HAL_ADC_Start_DMA(&hadc1, buffer1, BUFFER_SIZE))
+				{
+					dma_block = 0;
+					send_data = 2;
+					xQueueSend(xQueue2, &send_data, portMAX_DELAY);
+				}
+				else
+				{
+					printf("adc dma switch fail\r\n");
+				}
+			}
 		}
 	}
 //	osDelay(1000);
@@ -292,7 +307,11 @@ void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc)
 
 void HAL_ADC_ErrorCallback(ADC_HandleTypeDef *hadc)
 {
-	printf("adc fail\r\n");
+	BaseType_t xSend3 = pdFALSE;
+	uint32_t err_flag = 0xEE; 	// 错误标志位
+
+	xQueueSendToBackFromISR(xQueue1, &err_flag, &xSend3);
+	portYIELD_FROM_ISR(xSend3);
 }
 
 
