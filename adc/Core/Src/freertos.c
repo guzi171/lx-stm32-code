@@ -228,37 +228,59 @@ void StartDefaultTask(void *argument)
 	uint32_t rx_test2 = 0;
 	if (pdPASS == xQueueReceive(xQueue1, &rx_test2, portMAX_DELAY))
 	{
-		// 1. peek检查队列2是否为空
-		uint32_t peek_temp = 0;
-		while (pdPASS == xQueuePeek(xQueue2, &peek_temp, 0))
+		if (0xEE == rx_test2)
 		{
-			osDelay(1);
+			printf("adc fail, err=0x%lx\r\n", hadc1.ErrorCode);
+			continue;
 		}
 
-		// 2. 获取互斥锁（如果此时B还在处理，A任务阻塞，B任务触发优先级继承）
-		xSemaphoreTake(xMutex, portMAX_DELAY);
-
-		// 3. 切换DMA接收缓冲区
-		uint32_t send_data = 0;
-		// 双缓冲区
-		if (0 == dma_block)
+		if (0xAA == rx_test2)
 		{
-			dma_block = 1;
-			send_data = 1;
-			HAL_ADC_Start_DMA(&hadc1, buffer2, BUFFER_SIZE);
-		}
-		else if (1 == dma_block)
-		{
-			dma_block = 0;
-			send_data = 2;
-			HAL_ADC_Start_DMA(&hadc1, buffer1, BUFFER_SIZE);
-		}
+			// 1. peek检查队列2是否为空
+			uint32_t peek_temp = 0;
+			while (pdPASS == xQueuePeek(xQueue2, &peek_temp, 0))
+			{
+				osDelay(1);
+			}
 
-		// 4. 释放互斥锁
-		xSemaphoreGive(xMutex);
+			// 2. 获取互斥锁（如果此时B还在处理，A任务阻塞，B任务触发优先级继承）
+			xSemaphoreTake(xMutex, portMAX_DELAY);
 
-		// 5. 发送块号到队列2
-		xQueueSend(xQueue2, &send_data, portMAX_DELAY);
+			// 3. 切换DMA接收缓冲区
+			uint32_t send_data = 0;
+			BaseType_t switch_ok = pdFALSE;
+			// 双缓冲区
+			if (0 == dma_block)
+			{
+				if (HAL_OK == HAL_ADC_Start_DMA(&hadc1, buffer2, BUFFER_SIZE))
+				{
+					dma_block = 1;
+					send_data = 1;
+					switch_ok = pdTRUE;
+				}
+			}
+			else if (1 == dma_block)
+			{
+				if (HAL_OK == HAL_ADC_Start_DMA(&hadc1, buffer1, BUFFER_SIZE))
+				{
+					dma_block = 0;
+					send_data = 2;
+					switch_ok = pdTRUE;
+				}
+			}
+
+			// 4. 释放互斥锁
+			xSemaphoreGive(xMutex);
+
+			if (pdTRUE != switch_ok)
+			{
+				printf("adc dma switch fail\r\n");
+				continue;
+			}
+
+			// 5. 发送块号到队列2
+			xQueueSend(xQueue2, &send_data, portMAX_DELAY);
+		}
 	}
 //	osDelay(1000);
   }
@@ -319,7 +341,11 @@ void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc)
 
 void HAL_ADC_ErrorCallback(ADC_HandleTypeDef *hadc)
 {
-	printf("adc fail\r\n");
+	BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+	uint32_t err_flag = 0xEE;
+
+	xQueueSendToBackFromISR(xQueue1, &err_flag, &xHigherPriorityTaskWoken);
+	portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
 }
 
 
