@@ -37,13 +37,19 @@
 
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
+#define RING_BUF_SIZE 64    // V2 环形缓冲区大小（实际最多存 RING_BUF_SIZE - 1 字节）
 
+typedef struct
+{
+  uint8_t buf[RING_BUF_SIZE];
+  volatile uint16_t head; // 写指针（中断里移动）
+  volatile uint16_t tail; // 读指针（任务里移动）
+} ring_buf_t;
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 #define key_wait_time 1000	// 按键判断为长按时间 (单位：毫秒)
-#define UART_AB_BUF_SIZE 16 // V1 A-B Buffer 单块大小
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -74,12 +80,9 @@ QueueHandle_t  key_event_queue 	= NULL;
 /* 按键中断队列 */
 QueueHandle_t  key_irq_queue 	= NULL;
 
-/* V1 串口 A-B Buffer 与通知队列 */
-uint8_t g_uart_buf_a[UART_AB_BUF_SIZE] = {0};
-uint8_t g_uart_buf_b[UART_AB_BUF_SIZE] = {0};
+/* V2 串口环形缓冲区与通知队列 */
+ring_buf_t g_uart_ringbuf = {0};
 uint8_t g_rx_byte = 0;
-uint8_t g_active_buf = 0; // 0: Buffer A, 1: Buffer B
-uint8_t g_rx_idx = 0;
 QueueHandle_t uart_rx_queue = NULL;
 
 /* USER CODE END Variables */
@@ -95,6 +98,8 @@ const osThreadAttr_t defaultTask_attributes = {
 /* USER CODE BEGIN FunctionPrototypes */
 void key_task(void *argument);
 void led_task(void *argument);
+static int ringbuf_write(ring_buf_t *rb, uint8_t data);
+static int ringbuf_read(ring_buf_t *rb, uint8_t *data);
 /* USER CODE END FunctionPrototypes */
 
 void StartDefaultTask(void *argument);
@@ -127,7 +132,7 @@ void MX_FREERTOS_Init(void) {
   /* add queues, ... */
   key_event_queue = xQueueCreate(5, sizeof(key_event_t));
   key_irq_queue   = xQueueCreate(5, sizeof(key_irq_edge_t *));
-  uart_rx_queue   = xQueueCreate(4, sizeof(uint8_t));
+  uart_rx_queue   = xQueueCreate(32, sizeof(uint8_t));
   /* USER CODE END RTOS_QUEUES */
 
   /* Create the thread(s) */
@@ -157,23 +162,28 @@ void MX_FREERTOS_Init(void) {
 void StartDefaultTask(void *argument)
 {
   /* USER CODE BEGIN StartDefaultTask */
-  uint8_t buf_id = 0;
+  uint8_t notify = 0;
+  uint8_t ch = 0;
   HAL_StatusTypeDef ret = HAL_UART_Receive_IT(&huart1, &g_rx_byte, 1);
-  log_i("[V1] StartDefaultTask ready, uart_it_ret=%d", ret);
+  log_i("[V2] StartDefaultTask ready, uart_it_ret=%d", ret);
 
   /* Infinite loop */
   for(;;)
   {
-    if (pdPASS == xQueueReceive(uart_rx_queue, &buf_id, portMAX_DELAY))
+    if (pdPASS == xQueueReceive(uart_rx_queue, &notify, portMAX_DELAY))
     {
-      uint8_t *p_buf = (0 == buf_id) ? g_uart_buf_a : g_uart_buf_b;
-      char str_buf[UART_AB_BUF_SIZE + 1] = {0};
+      char rx_str[RING_BUF_SIZE] = {0};
+      uint16_t idx = 0;
 
-      for (uint8_t i = 0; i < UART_AB_BUF_SIZE; i++)
+      /* 把环形缓冲区里当前已有的字节全部取出 */
+      while ((0 == ringbuf_read(&g_uart_ringbuf, &ch)) && (idx < RING_BUF_SIZE - 1))
       {
-        str_buf[i] = (p_buf[i] >= 0x20 && p_buf[i] <= 0x7E) ? (char)p_buf[i] : '.';
+        rx_str[idx++] = (ch >= 0x20 && ch <= 0x7E) ? (char)ch : '.';
       }
-      log_i("[V1] Buffer %c full: %s", (0 == buf_id) ? 'A' : 'B', str_buf);
+      if (idx > 0)
+      {
+        log_i("[V2] RingBuf read (%d bytes): %s", idx, rx_str);
+      }
     }
   }
   /* USER CODE END StartDefaultTask */
@@ -183,30 +193,54 @@ void StartDefaultTask(void *argument)
 /* USER CODE BEGIN Application */
 
 /**
- * @brief  串口接收完成中断回调（V1 单字节中断 + A-B Buffer 切换）
+ * @brief  往环形缓冲区写入 1 个字节（由你填写 TODO 部分）
+ * @retval 0: 写入成功, -1: 缓冲区已满
+ */
+static int ringbuf_write(ring_buf_t *rb, uint8_t data)
+{
+  /* TODO 1: 判满 —— 如果 (head + 1) % RING_BUF_SIZE 等于 tail，说明满了，直接 return -1; */
+	if ((rb->head + 1) % RING_BUF_SIZE == rb->tail)
+	{
+		return -1;
+	}
+  /* TODO 2: 存数 —— 把 data 存入 rb->buf[rb->head] */
+	// 判断不是满的
+	rb->buf[rb->head] = data;  
+  /* TODO 3: 移动指针 —— 让 rb->head 往后走 1 格并绕回（提示: (rb->head + 1) % RING_BUF_SIZE） */
+	rb->head = (rb->head + 1) % RING_BUF_SIZE;
+  return 0;
+}
+
+/**
+ * @brief  从环形缓冲区读取 1 个字节（由你填写 TODO 部分）
+ * @retval 0: 读取成功, -1: 缓冲区为空
+ */
+static int ringbuf_read(ring_buf_t *rb, uint8_t *data)
+{
+  /* TODO 1: 判空 —— 如果 head 等于 tail，说明空了，直接 return -1; */
+	if (rb->head == rb->tail)
+	{
+		return -1;
+	}
+  /* TODO 2: 取数 —— 把 rb->buf[rb->tail] 赋值给 *data */
+	*data = rb->buf[rb->tail];
+  /* TODO 3: 移动指针 —— 让 rb->tail 往后走 1 格并绕回 */
+	rb->tail = (rb->tail + 1) % RING_BUF_SIZE;
+  return 0;
+}
+
+/**
+ * @brief  串口接收完成中断回调（V2 单字节中断 -> 写入环形缓冲区 -> 通知任务）
  */
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 {
   if (huart->Instance == USART1)
   {
-    if (0 == g_active_buf)
+    if (0 == ringbuf_write(&g_uart_ringbuf, g_rx_byte))
     {
-      g_uart_buf_a[g_rx_idx++] = g_rx_byte;
-    }
-    else
-    {
-      g_uart_buf_b[g_rx_idx++] = g_rx_byte;
-    }
-
-    if (g_rx_idx >= UART_AB_BUF_SIZE)
-    {
-      uint8_t full_id = g_active_buf;
+      uint8_t notify = 1;
       BaseType_t xHigherPriorityTaskWoken = pdFALSE;
-
-      g_active_buf = (0 == g_active_buf) ? 1 : 0;
-      g_rx_idx = 0;
-
-      xQueueSendFromISR(uart_rx_queue, &full_id, &xHigherPriorityTaskWoken);
+      xQueueSendFromISR(uart_rx_queue, &notify, &xHigherPriorityTaskWoken);
       portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
     }
 
