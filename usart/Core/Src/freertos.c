@@ -30,6 +30,9 @@
 #include "bsp_led.h"
 #include "queue.h"
 #include "my_debug.h"
+#include "usart.h"
+#include "elog.h"
+#include "SEGGER_RTT.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -40,6 +43,7 @@
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 #define key_wait_time 1000	// 按键判断为长按时间 (单位：毫秒)
+#define UART_AB_BUF_SIZE 16 // V1 A-B Buffer 单块大小
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -70,12 +74,20 @@ QueueHandle_t  key_event_queue 	= NULL;
 /* 按键中断队列 */
 QueueHandle_t  key_irq_queue 	= NULL;
 
+/* V1 串口 A-B Buffer 与通知队列 */
+uint8_t g_uart_buf_a[UART_AB_BUF_SIZE] = {0};
+uint8_t g_uart_buf_b[UART_AB_BUF_SIZE] = {0};
+uint8_t g_rx_byte = 0;
+uint8_t g_active_buf = 0; // 0: Buffer A, 1: Buffer B
+uint8_t g_rx_idx = 0;
+QueueHandle_t uart_rx_queue = NULL;
+
 /* USER CODE END Variables */
 /* Definitions for defaultTask */
 osThreadId_t defaultTaskHandle;
 const osThreadAttr_t defaultTask_attributes = {
   .name = "defaultTask",
-  .stack_size = 128 * 4,
+  .stack_size = 128 * 8,
   .priority = (osPriority_t) osPriorityNormal,
 };
 
@@ -115,6 +127,7 @@ void MX_FREERTOS_Init(void) {
   /* add queues, ... */
   key_event_queue = xQueueCreate(5, sizeof(key_event_t));
   key_irq_queue   = xQueueCreate(5, sizeof(key_irq_edge_t *));
+  uart_rx_queue   = xQueueCreate(4, sizeof(uint8_t));
   /* USER CODE END RTOS_QUEUES */
 
   /* Create the thread(s) */
@@ -144,16 +157,73 @@ void MX_FREERTOS_Init(void) {
 void StartDefaultTask(void *argument)
 {
   /* USER CODE BEGIN StartDefaultTask */
+  uint8_t buf_id = 0;
+  HAL_StatusTypeDef ret = HAL_UART_Receive_IT(&huart1, &g_rx_byte, 1);
+  log_i("[V1] StartDefaultTask ready, uart_it_ret=%d", ret);
+
   /* Infinite loop */
   for(;;)
   {
-    osDelay(1);
+    if (pdPASS == xQueueReceive(uart_rx_queue, &buf_id, portMAX_DELAY))
+    {
+      uint8_t *p_buf = (0 == buf_id) ? g_uart_buf_a : g_uart_buf_b;
+      char str_buf[UART_AB_BUF_SIZE + 1] = {0};
+
+      for (uint8_t i = 0; i < UART_AB_BUF_SIZE; i++)
+      {
+        str_buf[i] = (p_buf[i] >= 0x20 && p_buf[i] <= 0x7E) ? (char)p_buf[i] : '.';
+      }
+      log_i("[V1] Buffer %c full: %s", (0 == buf_id) ? 'A' : 'B', str_buf);
+    }
   }
   /* USER CODE END StartDefaultTask */
 }
 
 /* Private application code --------------------------------------------------*/
 /* USER CODE BEGIN Application */
+
+/**
+ * @brief  串口接收完成中断回调（V1 单字节中断 + A-B Buffer 切换）
+ */
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+{
+  if (huart->Instance == USART1)
+  {
+    if (0 == g_active_buf)
+    {
+      g_uart_buf_a[g_rx_idx++] = g_rx_byte;
+    }
+    else
+    {
+      g_uart_buf_b[g_rx_idx++] = g_rx_byte;
+    }
+
+    if (g_rx_idx >= UART_AB_BUF_SIZE)
+    {
+      uint8_t full_id = g_active_buf;
+      BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+
+      g_active_buf = (0 == g_active_buf) ? 1 : 0;
+      g_rx_idx = 0;
+
+      xQueueSendFromISR(uart_rx_queue, &full_id, &xHigherPriorityTaskWoken);
+      portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
+    }
+
+    HAL_UART_Receive_IT(&huart1, &g_rx_byte, 1);
+  }
+}
+
+/**
+ * @brief  串口错误中断回调（如 ORE 溢出错误时自动恢复接收）
+ */
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
+{
+  if (huart->Instance == USART1)
+  {
+    HAL_UART_Receive_IT(&huart1, &g_rx_byte, 1);
+  }
+}
 
 /**
  * @brief  FreeRTOS任务--按键处理

@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "root": {
+    "id": "root",
+    "text": "7-1 串口不定长接收与 DMA 环形缓冲区",
+    "isExpanded": true,
+    "children": [
+      {
+        "id": "node-s0",
+        "text": "0. 起步准备 (已完成底座)",
+        "isExpanded": true,
+        "children": [
+          {
+            "id": "node-s0-1",
+            "text": "已从 t05-02-easylog_rtt 复制工程到 t07-01-usart/usart",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "node-s0-2",
+            "text": "已初始化 Git 并切出分支 t07-01-usart",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "node-s0-3",
+            "text": "待验证: Keil 编译烧录 + RTT Viewer 正常打印日志",
+            "isExpanded": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "node-s1",
+        "text": "1. V1: 单字节中断 + A-B Buffer (先跑通链路)",
+        "isExpanded": true,
+        "children": [
+          {
+            "id": "node-s1-1",
+            "text": "CubeMX 开启串口和单字节接收中断",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "node-s1-2",
+            "text": "创建 Buffer1 / Buffer2 与通知队列",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "node-s1-3",
+            "text": "中断发队列唤醒线程 A，线程 A 搬运并用 RTT 打印 (暂不解析)",
+            "isExpanded": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "node-s2",
+        "text": "2. V2: 升级环形缓冲区 (解决不定长浪费 RAM)",
+        "isExpanded": true,
+        "children": [
+          {
+            "id": "node-s2-1",
+            "text": "把 A-B Buffer 换成 Ring Buffer (读指针 / 写指针)",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "node-s2-2",
+            "text": "线程 A 从环形缓冲区取数并 RTT 打印 (暂不解析)",
+            "isExpanded": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "node-s3",
+        "text": "3. V3: 状态机解析帧头帧尾",
+        "isExpanded": true,
+        "children": [
+          {
+            "id": "node-s3-1",
+            "text": "在线程 A 加入状态机",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "node-s3-2",
+            "text": "按 帧头 -> 净荷 -> 帧尾 拆出完整数据包",
+            "isExpanded": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "node-s4",
+        "text": "4. V4: 校验和 + 上位机模拟验证",
+        "isExpanded": true,
+        "children": [
+          {
+            "id": "node-s4-1",
+            "text": "数据包末尾增加校验和检查，防错包/丢字节",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "node-s4-2",
+            "text": "上位机串口助手发模拟包，在 RTT Viewer 看解包结果",
+            "isExpanded": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "node-s5",
+        "text": "5. V5: DMA 循环模式 + 空闲/半满/全满三中断",
+        "isExpanded": true,
+        "children": [
+          {
+            "id": "node-s5-1",
+            "text": "CubeMX 开启串口 RX DMA (DMA_CIRCULAR 循环模式)",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "node-s5-2",
+            "text": "改用 HAL_UARTEx_ReceiveToIdle_DMA + RxEventCallback",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "node-s5-3",
+            "text": "半满 / 全满 / 空闲三中断配合，CPU 与 DMA 并行收不定长数据",
+            "isExpanded": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "node-s6",
+        "text": "6. 收尾归档",
+        "isExpanded": true,
+        "children": [
+          {
+            "id": "node-s6-1",
+            "text": "每步截图写进思源笔记",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "node-s6-2",
+            "text": "更新 README 并 Git 提交推送到远端",
+            "isExpanded": true,
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  "layout": "right",
+  "theme": "classic"
+}

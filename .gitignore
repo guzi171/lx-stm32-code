@@ -28,7 +28,8 @@ JLinkLog.txt
 
 # 当前工程的 Keil 自动生成输出目录
 # 已跟踪文件不会因忽略规则自动退出版本控制
-/key_short_long_press/MDK-ARM/key_short_long_press/
+/usart/MDK-ARM/key_short_long_press/
+build_cli.log
 
 # J-Link 本机设置及编辑器临时文件
 JLinkLog.*
