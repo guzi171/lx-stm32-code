@@ -38,6 +38,15 @@
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
 #define RING_BUF_SIZE 64    // V2 环形缓冲区大小（实际最多存 RING_BUF_SIZE - 1 字节）
+#define FRAME_HEAD    0xFE  // V3 帧头
+#define FRAME_TAIL    0xFF  // V3 帧尾
+#define FRAME_MAX_LEN 32    // V3 单帧最大净荷长度
+
+typedef enum
+{
+  PARSE_WAIT_HEAD = 0,      // 等待帧头 0xFE
+  PARSE_RECV_DATA = 1,      // 接收有效数据，同时等待帧尾 0xFF
+} parse_state_t;
 
 typedef struct
 {
@@ -100,6 +109,7 @@ void key_task(void *argument);
 void led_task(void *argument);
 static int ringbuf_write(ring_buf_t *rb, uint8_t data);
 static int ringbuf_read(ring_buf_t *rb, uint8_t *data);
+static void uart_parse_byte(uint8_t byte);
 /* USER CODE END FunctionPrototypes */
 
 void StartDefaultTask(void *argument);
@@ -165,24 +175,17 @@ void StartDefaultTask(void *argument)
   uint8_t notify = 0;
   uint8_t ch = 0;
   HAL_StatusTypeDef ret = HAL_UART_Receive_IT(&huart1, &g_rx_byte, 1);
-  log_i("[V2] StartDefaultTask ready, uart_it_ret=%d", ret);
+  log_i("[V3] StartDefaultTask ready, uart_it_ret=%d", ret);
 
   /* Infinite loop */
   for(;;)
   {
     if (pdPASS == xQueueReceive(uart_rx_queue, &notify, portMAX_DELAY))
     {
-      char rx_str[RING_BUF_SIZE] = {0};
-      uint16_t idx = 0;
-
-      /* 把环形缓冲区里当前已有的字节全部取出 */
-      while ((0 == ringbuf_read(&g_uart_ringbuf, &ch)) && (idx < RING_BUF_SIZE - 1))
+      /* 从环形缓冲区取出所有新到的字节，逐个喂给 V3 状态机解包 */
+      while (0 == ringbuf_read(&g_uart_ringbuf, &ch))
       {
-        rx_str[idx++] = (ch >= 0x20 && ch <= 0x7E) ? (char)ch : '.';
-      }
-      if (idx > 0)
-      {
-        log_i("[V2] RingBuf read (%d bytes): %s", idx, rx_str);
+        uart_parse_byte(ch);
       }
     }
   }
@@ -227,6 +230,70 @@ static int ringbuf_read(ring_buf_t *rb, uint8_t *data)
   /* TODO 3: 移动指针 —— 让 rb->tail 往后走 1 格并绕回 */
 	rb->tail = (rb->tail + 1) % RING_BUF_SIZE;
   return 0;
+}
+
+/**
+ * @brief  打印 V3 状态机解出的一帧净荷数据（辅助函数，已写好）
+ */
+static void print_frame_hex(const uint8_t *buf, uint16_t len)
+{
+  char hex_str[FRAME_MAX_LEN * 3 + 1] = {0};
+  uint16_t pos = 0;
+  for (uint16_t i = 0; i < len && pos + 3 < sizeof(hex_str); i++)
+  {
+    pos += snprintf(&hex_str[pos], sizeof(hex_str) - pos, "%02X ", buf[i]);
+  }
+  log_i("[V3] Frame OK (%d bytes): %s", len, hex_str);
+}
+
+/**
+ * @brief  V3 状态机逐字节解包（帧头 0xFE，帧尾 0xFF，由你填写 TODO 部分）
+ */
+static void uart_parse_byte(uint8_t byte)
+{
+  static parse_state_t s_state = PARSE_WAIT_HEAD;
+  static uint8_t s_frame_buf[FRAME_MAX_LEN] = {0};
+  static uint16_t s_len = 0;
+
+  switch (s_state)
+  {
+    case PARSE_WAIT_HEAD:
+      /* TODO 1: 如果收到帧头 (byte == FRAME_HEAD)，就清零 s_len 并把 s_state 切到 PARSE_RECV_DATA */
+	  	if (byte == FRAME_HEAD)
+		{
+			s_len = 0;
+			s_state = PARSE_RECV_DATA;
+		}
+
+      break;
+
+    case PARSE_RECV_DATA:
+      /* TODO 2:
+       * - 如果 byte == FRAME_TAIL：说明一帧收完了，调用 print_frame_hex(s_frame_buf, s_len); 然后把 s_state 切回 PARSE_WAIT_HEAD
+       * - 否则如果 s_len < FRAME_MAX_LEN：把 byte 存进 s_frame_buf[s_len++]
+       * - 否则（超长保护）：把 s_len 清零，s_state 切回 PARSE_WAIT_HEAD
+       */
+		if (byte == FRAME_TAIL)
+		{
+			print_frame_hex(s_frame_buf, s_len); 
+			s_state = PARSE_WAIT_HEAD;
+		}
+		else if (s_len < FRAME_MAX_LEN)
+		{
+			s_frame_buf[s_len++] = byte;
+		}
+		else
+		{
+			s_len = 0;
+			s_state = PARSE_WAIT_HEAD;
+		}
+
+      break;
+
+    default:
+      s_state = PARSE_WAIT_HEAD;
+      break;
+  }
 }
 
 /**
