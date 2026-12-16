@@ -38,6 +38,7 @@
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
 #define RING_BUF_SIZE 64    // V2 环形缓冲区大小（实际最多存 RING_BUF_SIZE - 1 字节）
+#define DMA_RX_BUF_SIZE 32  // V5 DMA 循环接收缓冲区大小（半满 16，全满 32）
 #define FRAME_HEAD    0xFE  // V3 帧头
 #define FRAME_TAIL    0xFF  // V3 帧尾
 #define FRAME_MAX_LEN 32    // V3 单帧最大净荷长度
@@ -89,9 +90,9 @@ QueueHandle_t  key_event_queue 	= NULL;
 /* 按键中断队列 */
 QueueHandle_t  key_irq_queue 	= NULL;
 
-/* V2 串口环形缓冲区与通知队列 */
+/* V5 DMA 循环接收缓冲区 + 环形缓冲区 + 通知队列 */
+uint8_t g_dma_rx_buf[DMA_RX_BUF_SIZE] = {0};
 ring_buf_t g_uart_ringbuf = {0};
-uint8_t g_rx_byte = 0;
 QueueHandle_t uart_rx_queue = NULL;
 
 /* USER CODE END Variables */
@@ -99,7 +100,7 @@ QueueHandle_t uart_rx_queue = NULL;
 osThreadId_t defaultTaskHandle;
 const osThreadAttr_t defaultTask_attributes = {
   .name = "defaultTask",
-  .stack_size = 128 * 8,
+  .stack_size = 128 * 4,
   .priority = (osPriority_t) osPriorityNormal,
 };
 
@@ -174,8 +175,8 @@ void StartDefaultTask(void *argument)
   /* USER CODE BEGIN StartDefaultTask */
   uint8_t notify = 0;
   uint8_t ch = 0;
-  HAL_StatusTypeDef ret = HAL_UART_Receive_IT(&huart1, &g_rx_byte, 1);
-  log_i("[V3] StartDefaultTask ready, uart_it_ret=%d", ret);
+  HAL_StatusTypeDef ret = HAL_UARTEx_ReceiveToIdle_DMA(&huart1, g_dma_rx_buf, DMA_RX_BUF_SIZE);
+  log_i("[V5] StartDefaultTask ready, uart_dma_ret=%d", ret);
 
   /* Infinite loop */
   for(;;)
@@ -243,7 +244,41 @@ static void print_frame_hex(const uint8_t *buf, uint16_t len)
   {
     pos += snprintf(&hex_str[pos], sizeof(hex_str) - pos, "%02X ", buf[i]);
   }
-  log_i("[V3] Frame OK (%d bytes): %s", len, hex_str);
+  log_i("[V4] Frame OK (%d bytes): %s", len, hex_str);
+}
+
+/**
+ * @brief  V4 校验和验证与打印（由你填写 TODO 部分）
+ * @note   约定格式: [0xFE] + [净荷: buf[0..len-2]] + [校验和: buf[len-1]] + [0xFF]
+ */
+static void verify_and_print_frame(const uint8_t *buf, uint16_t len)
+{
+  if (len < 2)
+  {
+    log_w("[V4] Frame too short (len=%d)", len);
+    return;
+  }
+
+  uint8_t calc_sum = 0;
+  uint8_t recv_sum = buf[len - 1];
+
+  /* TODO 1: 用 for 循环把前 len - 1 个净荷字节累加到 calc_sum 中 */
+  for (uint8_t i = 0; i < len - 1; i++)
+  {
+		calc_sum += buf[i];
+  }
+  /* TODO 2: 判断 calc_sum 是否等于 recv_sum
+   * - 相等: 调用 print_frame_hex(buf, len - 1);
+   * - 不等: 调用 log_w("[V4] Checksum ERR! calc=0x%02X, recv=0x%02X", calc_sum, recv_sum);
+   */
+  if (calc_sum == recv_sum)
+  {
+	print_frame_hex(buf, len - 1);
+  }
+  else
+  {
+	log_w("[V4] Checksum ERR! calc=0x%02X, recv=0x%02X", calc_sum, recv_sum);
+  }
 }
 
 /**
@@ -275,7 +310,7 @@ static void uart_parse_byte(uint8_t byte)
        */
 		if (byte == FRAME_TAIL)
 		{
-			print_frame_hex(s_frame_buf, s_len); 
+			verify_and_print_frame(s_frame_buf, s_len); 
 			s_state = PARSE_WAIT_HEAD;
 		}
 		else if (s_len < FRAME_MAX_LEN)
@@ -297,32 +332,56 @@ static void uart_parse_byte(uint8_t byte)
 }
 
 /**
- * @brief  串口接收完成中断回调（V2 单字节中断 -> 写入环形缓冲区 -> 通知任务）
+ * @brief  V5 串口接收事件回调（DMA 半满 / 全满 / 串口空闲三中断均进入此函数）
+ * @param  Size: DMA 当前已搬运到的位置 (1 ~ DMA_RX_BUF_SIZE)
  */
-void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
 {
+  static uint16_t s_old_pos = 0;
+
   if (huart->Instance == USART1)
   {
-    if (0 == ringbuf_write(&g_uart_ringbuf, g_rx_byte))
+    if (Size != s_old_pos)
     {
+      if (Size > s_old_pos)
+      {
+        /* 情况 A（没绕回）：直接搬运 s_old_pos ~ Size-1 */
+        for (uint16_t i = s_old_pos; i < Size; i++)
+        {
+          ringbuf_write(&g_uart_ringbuf, g_dma_rx_buf[i]);
+        }
+      }
+      else
+      {
+        /* 情况 B（已绕回头部）：先搬尾段 s_old_pos ~ 末尾，再搬头段 0 ~ Size-1 */
+        for (uint16_t i = s_old_pos; i < DMA_RX_BUF_SIZE; i++)
+        {
+          ringbuf_write(&g_uart_ringbuf, g_dma_rx_buf[i]);
+        }
+        for (uint16_t i = 0; i < Size; i++)
+        {
+          ringbuf_write(&g_uart_ringbuf, g_dma_rx_buf[i]);
+        }
+      }
+
+      s_old_pos = (Size == DMA_RX_BUF_SIZE) ? 0 : Size;
+
       uint8_t notify = 1;
       BaseType_t xHigherPriorityTaskWoken = pdFALSE;
       xQueueSendFromISR(uart_rx_queue, &notify, &xHigherPriorityTaskWoken);
       portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
     }
-
-    HAL_UART_Receive_IT(&huart1, &g_rx_byte, 1);
   }
 }
 
 /**
- * @brief  串口错误中断回调（如 ORE 溢出错误时自动恢复接收）
+ * @brief  串口错误中断回调（如 ORE 溢出错误时自动恢复 DMA 空闲接收）
  */
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
 {
   if (huart->Instance == USART1)
   {
-    HAL_UART_Receive_IT(&huart1, &g_rx_byte, 1);
+    HAL_UARTEx_ReceiveToIdle_DMA(&huart1, g_dma_rx_buf, DMA_RX_BUF_SIZE);
   }
 }
 
