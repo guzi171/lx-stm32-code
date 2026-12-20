@@ -41,7 +41,8 @@
 #define DMA_RX_BUF_SIZE 32  // V5 DMA 循环接收缓冲区大小（半满 16，全满 32）
 #define FRAME_HEAD    0xFE  // 帧头
 #define FRAME_TAIL    0xFF  // 帧尾
-#define FRAME_MAX_LEN 256   // 7-2 单帧最大数据长度（防止异常包长撑爆堆内存）
+#define FRAME_MAX_LEN    256   // 7-2 单帧最大数据长度（防止异常包长撑爆堆内存）
+#define FRAME_TIMEOUT_MS 100   // 半包超时复位时间（防止断包导致动态内存泄漏）
 
 typedef enum
 {
@@ -92,10 +93,25 @@ QueueHandle_t  key_event_queue 	= NULL;
 /* 按键中断队列 */
 QueueHandle_t  key_irq_queue 	= NULL;
 
-/* V5 DMA 循环接收缓冲区 + 环形缓冲区 + 通知队列 */
+/* V5 DMA 循环接收缓冲区 + 环形缓冲区 + 通知队列 + ISR 错误计数（任务层打印） */
 uint8_t g_dma_rx_buf[DMA_RX_BUF_SIZE] = {0};
 ring_buf_t g_uart_ringbuf = {0};
 QueueHandle_t uart_rx_queue = NULL;
+volatile uint32_t g_ringbuf_overflow_cnt = 0;
+volatile uint32_t g_uart_notify_err_cnt = 0;
+volatile uint32_t g_uart_dma_err_cnt = 0;
+
+/* 7-2 协议解析状态（模块级，便于任务层做半包超时释放） */
+static parse_state_t s_parse_state = STATE_WAIT_HEAD;
+static uint8_t  s_len_cnt  = 0;
+static uint8_t  s_len_hi   = 0;
+static uint16_t s_data_len = 0;
+static uint16_t s_data_idx = 0;
+static uint8_t  s_calc_sum = 0;
+static uint8_t  s_recv_sum = 0;
+static uint8_t  s_tail_cnt = 0;
+static uint8_t *s_parse_buf = NULL;
+static uint32_t s_last_byte_tick = 0;
 
 /* USER CODE END Variables */
 /* Definitions for defaultTask */
@@ -113,6 +129,8 @@ void led_task(void *argument);
 static int ringbuf_write(ring_buf_t *rb, uint8_t data);
 static int ringbuf_read(ring_buf_t *rb, uint8_t *data);
 static void uart_parse_byte(uint8_t byte);
+static void uart_parse_reset(void);
+static void uart_parse_timeout_check(void);
 /* USER CODE END FunctionPrototypes */
 
 void StartDefaultTask(void *argument);
@@ -183,13 +201,31 @@ void StartDefaultTask(void *argument)
   /* Infinite loop */
   for(;;)
   {
-    if (pdPASS == xQueueReceive(uart_rx_queue, &notify, portMAX_DELAY))
+    if (pdPASS == xQueueReceive(uart_rx_queue, &notify, pdMS_TO_TICKS(50)))
     {
-      /* 从环形缓冲区取出所有新到的字节，逐个喂给 V3 状态机解包 */
+      /* 从环形缓冲区取出所有新到的字节，逐个喂给 4 状态机解包 */
       while (0 == ringbuf_read(&g_uart_ringbuf, &ch))
       {
         uart_parse_byte(ch);
       }
+    }
+
+    uart_parse_timeout_check();
+
+    if (g_ringbuf_overflow_cnt > 0)
+    {
+      log_w("[7-2] ringbuf overflow count=%lu", (unsigned long)g_ringbuf_overflow_cnt);
+      g_ringbuf_overflow_cnt = 0;
+    }
+    if (g_uart_notify_err_cnt > 0)
+    {
+      log_w("[7-2] uart_rx_queue full, dropped=%lu", (unsigned long)g_uart_notify_err_cnt);
+      g_uart_notify_err_cnt = 0;
+    }
+    if (g_uart_dma_err_cnt > 0)
+    {
+      log_w("[7-2] HAL_UARTEx_ReceiveToIdle_DMA restart err=%lu", (unsigned long)g_uart_dma_err_cnt);
+      g_uart_dma_err_cnt = 0;
     }
   }
   /* USER CODE END StartDefaultTask */
@@ -199,40 +235,35 @@ void StartDefaultTask(void *argument)
 /* USER CODE BEGIN Application */
 
 /**
- * @brief  往环形缓冲区写入 1 个字节（由你填写 TODO 部分）
+ * @brief  往环形缓冲区写入 1 个字节
  * @retval 0: 写入成功, -1: 缓冲区已满
  */
 static int ringbuf_write(ring_buf_t *rb, uint8_t data)
 {
-  /* TODO 1: 判满 —— 如果 (head + 1) % RING_BUF_SIZE 等于 tail，说明满了，直接 return -1; */
+	/* 空出一格法判满 */
 	if ((rb->head + 1) % RING_BUF_SIZE == rb->tail)
 	{
 		return -1;
 	}
-  /* TODO 2: 存数 —— 把 data 存入 rb->buf[rb->head] */
-	// 判断不是满的
-	rb->buf[rb->head] = data;  
-  /* TODO 3: 移动指针 —— 让 rb->head 往后走 1 格并绕回（提示: (rb->head + 1) % RING_BUF_SIZE） */
+	rb->buf[rb->head] = data;
 	rb->head = (rb->head + 1) % RING_BUF_SIZE;
-  return 0;
+	return 0;
 }
 
 /**
- * @brief  从环形缓冲区读取 1 个字节（由你填写 TODO 部分）
+ * @brief  从环形缓冲区读取 1 个字节
  * @retval 0: 读取成功, -1: 缓冲区为空
  */
 static int ringbuf_read(ring_buf_t *rb, uint8_t *data)
 {
-  /* TODO 1: 判空 —— 如果 head 等于 tail，说明空了，直接 return -1; */
+	/* 判空 */
 	if (rb->head == rb->tail)
 	{
 		return -1;
 	}
-  /* TODO 2: 取数 —— 把 rb->buf[rb->tail] 赋值给 *data */
 	*data = rb->buf[rb->tail];
-  /* TODO 3: 移动指针 —— 让 rb->tail 往后走 1 格并绕回 */
 	rb->tail = (rb->tail + 1) % RING_BUF_SIZE;
-  return 0;
+	return 0;
 }
 
 /**
@@ -269,35 +300,56 @@ static void print_frame_hex(const uint8_t *buf, uint16_t len)
 }
 
 /**
+ * @brief  复位解析状态机并释放动态内存（防泄漏 / 防野指针）
+ */
+static void uart_parse_reset(void)
+{
+  if (s_parse_buf != NULL)
+  {
+    vPortFree(s_parse_buf);
+    s_parse_buf = NULL;
+  }
+  s_len_cnt     = 0;
+  s_len_hi      = 0;
+  s_data_len    = 0;
+  s_data_idx    = 0;
+  s_calc_sum    = 0;
+  s_recv_sum    = 0;
+  s_tail_cnt    = 0;
+  s_parse_state = STATE_WAIT_HEAD;
+}
+
+/**
+ * @brief  半包超时检测（超过 FRAME_TIMEOUT_MS 未收到后续字节则强制释放并复位）
+ */
+static void uart_parse_timeout_check(void)
+{
+  if (s_parse_state != STATE_WAIT_HEAD)
+  {
+    if ((HAL_GetTick() - s_last_byte_tick) >= FRAME_TIMEOUT_MS)
+    {
+      log_w("[7-2] Frame timeout, reset parser (state=%d)", s_parse_state);
+      uart_parse_reset();
+    }
+  }
+}
+
+/**
  * @brief  7-2 四状态机逐字节解包
  * @note   帧格式: [0xFE] + [LEN_H LEN_L (2B大端)] + [DATA (len字节)] + [CHECKSUM (1B)] + [0xFF]
  *         校验范围: (LEN_H + LEN_L + DATA...) & 0xFF
  */
 static void uart_parse_byte(uint8_t byte)
 {
-  static parse_state_t s_state = STATE_WAIT_HEAD;
-  static uint8_t  s_len_cnt  = 0;     // 已收包长字节数 (0/1)
-  static uint8_t  s_len_hi   = 0;     // 包长高字节
-  static uint16_t s_data_len = 0;     // 完整包长 (1 ~ FRAME_MAX_LEN)
-  static uint16_t s_data_idx = 0;     // 已收数据字节数
-  static uint8_t  s_calc_sum = 0;     // 本地累加校验和（含包长和数据）
-  static uint8_t  s_recv_sum = 0;     // 帧内收到的校验和
-  static uint8_t  s_tail_cnt = 0;     // 状态 4 进度: 0=等校验和, 1=等帧尾 0xFF
-  static uint8_t *s_buf      = NULL;  // pvPortMalloc 动态申请的数据缓冲
+  s_last_byte_tick = HAL_GetTick();
 
-  switch (s_state)
+  switch (s_parse_state)
   {
     case STATE_WAIT_HEAD:
       if (byte == FRAME_HEAD)
       {
-        s_len_cnt  = 0;
-        s_len_hi   = 0;
-        s_data_len = 0;
-        s_data_idx = 0;
-        s_calc_sum = 0;
-        s_recv_sum = 0;
-        s_tail_cnt = 0;
-        s_state    = STATE_READ_LEN;
+        uart_parse_reset();
+        s_parse_state = STATE_READ_LEN;
       }
       break;
 
@@ -314,31 +366,31 @@ static void uart_parse_byte(uint8_t byte)
         if (s_data_len == 0 || s_data_len > FRAME_MAX_LEN)
         {
           log_w("[7-2] Bad length: %u (valid: 1~%u)", s_data_len, FRAME_MAX_LEN);
-          s_state = STATE_WAIT_HEAD;
+          uart_parse_reset();
           break;
         }
 
-        s_buf = (uint8_t *)pvPortMalloc(s_data_len);
-        if (s_buf == NULL)
+        s_parse_buf = (uint8_t *)pvPortMalloc(s_data_len);
+        if (s_parse_buf == NULL)
         {
           log_w("[7-2] pvPortMalloc(%u) failed!", s_data_len);
-          s_state = STATE_WAIT_HEAD;
+          uart_parse_reset();
           break;
         }
 
-        s_data_idx = 0;
-        s_state    = STATE_READ_DATA;
+        s_data_idx    = 0;
+        s_parse_state = STATE_READ_DATA;
       }
       break;
 
     case STATE_READ_DATA:
       /* 透传关键：无论 byte 是不是 0xFE/0xFF，只要没收满 s_data_len 都照常存入 */
-      s_buf[s_data_idx++] = byte;
+      s_parse_buf[s_data_idx++] = byte;
       s_calc_sum += byte;
       if (s_data_idx >= s_data_len)
       {
-        s_tail_cnt = 0;
-        s_state    = STATE_READ_CHECK_TAIL;
+        s_tail_cnt    = 0;
+        s_parse_state = STATE_READ_CHECK_TAIL;
       }
       break;
 
@@ -360,26 +412,16 @@ static void uart_parse_byte(uint8_t byte)
         }
         else
         {
-          print_frame_hex(s_buf, s_data_len);
+          print_frame_hex(s_parse_buf, s_data_len);
         }
 
-        /* 无论校验成败，只要进入收尾都必须释放动态内存并置 NULL，防泄漏/野指针 */
-        if (s_buf != NULL)
-        {
-          vPortFree(s_buf);
-          s_buf = NULL;
-        }
-        s_state = STATE_WAIT_HEAD;
+        /* 无论校验成败都释放动态内存并置 NULL */
+        uart_parse_reset();
       }
       break;
 
     default:
-      if (s_buf != NULL)
-      {
-        vPortFree(s_buf);
-        s_buf = NULL;
-      }
-      s_state = STATE_WAIT_HEAD;
+      uart_parse_reset();
       break;
   }
 }
@@ -401,7 +443,10 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
         /* 情况 A（没绕回）：直接搬运 s_old_pos ~ Size-1 */
         for (uint16_t i = s_old_pos; i < Size; i++)
         {
-          ringbuf_write(&g_uart_ringbuf, g_dma_rx_buf[i]);
+          if (0 != ringbuf_write(&g_uart_ringbuf, g_dma_rx_buf[i]))
+          {
+            g_ringbuf_overflow_cnt++;
+          }
         }
       }
       else
@@ -409,11 +454,17 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
         /* 情况 B（已绕回头部）：先搬尾段 s_old_pos ~ 末尾，再搬头段 0 ~ Size-1 */
         for (uint16_t i = s_old_pos; i < DMA_RX_BUF_SIZE; i++)
         {
-          ringbuf_write(&g_uart_ringbuf, g_dma_rx_buf[i]);
+          if (0 != ringbuf_write(&g_uart_ringbuf, g_dma_rx_buf[i]))
+          {
+            g_ringbuf_overflow_cnt++;
+          }
         }
         for (uint16_t i = 0; i < Size; i++)
         {
-          ringbuf_write(&g_uart_ringbuf, g_dma_rx_buf[i]);
+          if (0 != ringbuf_write(&g_uart_ringbuf, g_dma_rx_buf[i]))
+          {
+            g_ringbuf_overflow_cnt++;
+          }
         }
       }
 
@@ -421,7 +472,10 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
 
       uint8_t notify = 1;
       BaseType_t xHigherPriorityTaskWoken = pdFALSE;
-      xQueueSendFromISR(uart_rx_queue, &notify, &xHigherPriorityTaskWoken);
+      if (pdPASS != xQueueSendFromISR(uart_rx_queue, &notify, &xHigherPriorityTaskWoken))
+      {
+        g_uart_notify_err_cnt++;
+      }
       portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
     }
   }
@@ -434,7 +488,10 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
 {
   if (huart->Instance == USART1)
   {
-    HAL_UARTEx_ReceiveToIdle_DMA(&huart1, g_dma_rx_buf, DMA_RX_BUF_SIZE);
+    if (HAL_OK != HAL_UARTEx_ReceiveToIdle_DMA(&huart1, g_dma_rx_buf, DMA_RX_BUF_SIZE))
+    {
+      g_uart_dma_err_cnt++;
+    }
   }
 }
 
