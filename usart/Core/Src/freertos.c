@@ -39,14 +39,16 @@
 /* USER CODE BEGIN PTD */
 #define RING_BUF_SIZE 64    // V2 环形缓冲区大小（实际最多存 RING_BUF_SIZE - 1 字节）
 #define DMA_RX_BUF_SIZE 32  // V5 DMA 循环接收缓冲区大小（半满 16，全满 32）
-#define FRAME_HEAD    0xFE  // V3 帧头
-#define FRAME_TAIL    0xFF  // V3 帧尾
-#define FRAME_MAX_LEN 32    // V3 单帧最大净荷长度
+#define FRAME_HEAD    0xFE  // 帧头
+#define FRAME_TAIL    0xFF  // 帧尾
+#define FRAME_MAX_LEN 256   // 7-2 单帧最大数据长度（防止异常包长撑爆堆内存）
 
 typedef enum
 {
-  PARSE_WAIT_HEAD = 0,      // 等待帧头 0xFE
-  PARSE_RECV_DATA = 1,      // 接收有效数据，同时等待帧尾 0xFF
+  STATE_WAIT_HEAD = 0,       // 1. 等待帧头 0xFE
+  STATE_READ_LEN = 1,        // 2. 读取 2B 大端包长并申请动态内存
+  STATE_READ_DATA = 2,       // 3. 按包长接收数据（支持透传 0xFE/0xFF）
+  STATE_READ_CHECK_TAIL = 3, // 4. 读取 1B 校验和并检查帧尾 0xFF
 } parse_state_t;
 
 typedef struct
@@ -176,7 +178,7 @@ void StartDefaultTask(void *argument)
   uint8_t notify = 0;
   uint8_t ch = 0;
   HAL_StatusTypeDef ret = HAL_UARTEx_ReceiveToIdle_DMA(&huart1, g_dma_rx_buf, DMA_RX_BUF_SIZE);
-  log_i("[V5] StartDefaultTask ready, uart_dma_ret=%d", ret);
+  log_i("[7-2] StartDefaultTask ready, uart_dma_ret=%d", ret);
 
   /* Infinite loop */
   for(;;)
@@ -234,99 +236,150 @@ static int ringbuf_read(ring_buf_t *rb, uint8_t *data)
 }
 
 /**
- * @brief  打印 V3 状态机解出的一帧净荷数据（辅助函数，已写好）
+ * @brief  按行安全打印解出的一帧数据（每行最多 16 字节，避免占用过多任务栈）
  */
 static void print_frame_hex(const uint8_t *buf, uint16_t len)
 {
-  char hex_str[FRAME_MAX_LEN * 3 + 1] = {0};
-  uint16_t pos = 0;
-  for (uint16_t i = 0; i < len && pos + 3 < sizeof(hex_str); i++)
-  {
-    pos += snprintf(&hex_str[pos], sizeof(hex_str) - pos, "%02X ", buf[i]);
-  }
-  log_i("[V4] Frame OK (%d bytes): %s", len, hex_str);
-}
+  char hex_str[16 * 3 + 1];
+  uint16_t offset = 0;
 
-/**
- * @brief  V4 校验和验证与打印（由你填写 TODO 部分）
- * @note   约定格式: [0xFE] + [净荷: buf[0..len-2]] + [校验和: buf[len-1]] + [0xFF]
- */
-static void verify_and_print_frame(const uint8_t *buf, uint16_t len)
-{
-  if (len < 2)
+  if (len <= 16)
   {
-    log_w("[V4] Frame too short (len=%d)", len);
+    uint16_t pos = 0;
+    for (uint16_t i = 0; i < len; i++)
+    {
+      pos += snprintf(&hex_str[pos], sizeof(hex_str) - pos, "%02X ", buf[i]);
+    }
+    log_i("[7-2] Frame OK (%u bytes): %s", len, hex_str);
     return;
   }
 
-  uint8_t calc_sum = 0;
-  uint8_t recv_sum = buf[len - 1];
-
-  /* TODO 1: 用 for 循环把前 len - 1 个净荷字节累加到 calc_sum 中 */
-  for (uint8_t i = 0; i < len - 1; i++)
+  log_i("[7-2] Frame OK (%u bytes):", len);
+  while (offset < len)
   {
-		calc_sum += buf[i];
-  }
-  /* TODO 2: 判断 calc_sum 是否等于 recv_sum
-   * - 相等: 调用 print_frame_hex(buf, len - 1);
-   * - 不等: 调用 log_w("[V4] Checksum ERR! calc=0x%02X, recv=0x%02X", calc_sum, recv_sum);
-   */
-  if (calc_sum == recv_sum)
-  {
-	print_frame_hex(buf, len - 1);
-  }
-  else
-  {
-	log_w("[V4] Checksum ERR! calc=0x%02X, recv=0x%02X", calc_sum, recv_sum);
+    uint16_t chunk = (len - offset > 16) ? 16 : (len - offset);
+    uint16_t pos = 0;
+    for (uint16_t i = 0; i < chunk; i++)
+    {
+      pos += snprintf(&hex_str[pos], sizeof(hex_str) - pos, "%02X ", buf[offset + i]);
+    }
+    log_i("  [%03u] %s", offset, hex_str);
+    offset += chunk;
   }
 }
 
 /**
- * @brief  V3 状态机逐字节解包（帧头 0xFE，帧尾 0xFF，由你填写 TODO 部分）
+ * @brief  7-2 四状态机逐字节解包
+ * @note   帧格式: [0xFE] + [LEN_H LEN_L (2B大端)] + [DATA (len字节)] + [CHECKSUM (1B)] + [0xFF]
+ *         校验范围: (LEN_H + LEN_L + DATA...) & 0xFF
  */
 static void uart_parse_byte(uint8_t byte)
 {
-  static parse_state_t s_state = PARSE_WAIT_HEAD;
-  static uint8_t s_frame_buf[FRAME_MAX_LEN] = {0};
-  static uint16_t s_len = 0;
+  static parse_state_t s_state = STATE_WAIT_HEAD;
+  static uint8_t  s_len_cnt  = 0;     // 已收包长字节数 (0/1)
+  static uint8_t  s_len_hi   = 0;     // 包长高字节
+  static uint16_t s_data_len = 0;     // 完整包长 (1 ~ FRAME_MAX_LEN)
+  static uint16_t s_data_idx = 0;     // 已收数据字节数
+  static uint8_t  s_calc_sum = 0;     // 本地累加校验和（含包长和数据）
+  static uint8_t  s_recv_sum = 0;     // 帧内收到的校验和
+  static uint8_t  s_tail_cnt = 0;     // 状态 4 进度: 0=等校验和, 1=等帧尾 0xFF
+  static uint8_t *s_buf      = NULL;  // pvPortMalloc 动态申请的数据缓冲
 
   switch (s_state)
   {
-    case PARSE_WAIT_HEAD:
-      /* TODO 1: 如果收到帧头 (byte == FRAME_HEAD)，就清零 s_len 并把 s_state 切到 PARSE_RECV_DATA */
-	  	if (byte == FRAME_HEAD)
-		{
-			s_len = 0;
-			s_state = PARSE_RECV_DATA;
-		}
-
+    case STATE_WAIT_HEAD:
+      if (byte == FRAME_HEAD)
+      {
+        s_len_cnt  = 0;
+        s_len_hi   = 0;
+        s_data_len = 0;
+        s_data_idx = 0;
+        s_calc_sum = 0;
+        s_recv_sum = 0;
+        s_tail_cnt = 0;
+        s_state    = STATE_READ_LEN;
+      }
       break;
 
-    case PARSE_RECV_DATA:
-      /* TODO 2:
-       * - 如果 byte == FRAME_TAIL：说明一帧收完了，调用 print_frame_hex(s_frame_buf, s_len); 然后把 s_state 切回 PARSE_WAIT_HEAD
-       * - 否则如果 s_len < FRAME_MAX_LEN：把 byte 存进 s_frame_buf[s_len++]
-       * - 否则（超长保护）：把 s_len 清零，s_state 切回 PARSE_WAIT_HEAD
-       */
-		if (byte == FRAME_TAIL)
-		{
-			verify_and_print_frame(s_frame_buf, s_len); 
-			s_state = PARSE_WAIT_HEAD;
-		}
-		else if (s_len < FRAME_MAX_LEN)
-		{
-			s_frame_buf[s_len++] = byte;
-		}
-		else
-		{
-			s_len = 0;
-			s_state = PARSE_WAIT_HEAD;
-		}
+    case STATE_READ_LEN:
+      s_calc_sum += byte;
+      if (s_len_cnt == 0)
+      {
+        s_len_hi  = byte;
+        s_len_cnt = 1;
+      }
+      else
+      {
+        s_data_len = ((uint16_t)s_len_hi << 8) | byte;
+        if (s_data_len == 0 || s_data_len > FRAME_MAX_LEN)
+        {
+          log_w("[7-2] Bad length: %u (valid: 1~%u)", s_data_len, FRAME_MAX_LEN);
+          s_state = STATE_WAIT_HEAD;
+          break;
+        }
 
+        s_buf = (uint8_t *)pvPortMalloc(s_data_len);
+        if (s_buf == NULL)
+        {
+          log_w("[7-2] pvPortMalloc(%u) failed!", s_data_len);
+          s_state = STATE_WAIT_HEAD;
+          break;
+        }
+
+        s_data_idx = 0;
+        s_state    = STATE_READ_DATA;
+      }
+      break;
+
+    case STATE_READ_DATA:
+      /* 透传关键：无论 byte 是不是 0xFE/0xFF，只要没收满 s_data_len 都照常存入 */
+      s_buf[s_data_idx++] = byte;
+      s_calc_sum += byte;
+      if (s_data_idx >= s_data_len)
+      {
+        s_tail_cnt = 0;
+        s_state    = STATE_READ_CHECK_TAIL;
+      }
+      break;
+
+    case STATE_READ_CHECK_TAIL:
+      if (s_tail_cnt == 0)
+      {
+        s_recv_sum = byte;
+        s_tail_cnt = 1;
+      }
+      else
+      {
+        if (byte != FRAME_TAIL)
+        {
+          log_w("[7-2] Tail ERR! got=0x%02X", byte);
+        }
+        else if (s_calc_sum != s_recv_sum)
+        {
+          log_w("[7-2] Checksum ERR! calc=0x%02X, recv=0x%02X", s_calc_sum, s_recv_sum);
+        }
+        else
+        {
+          print_frame_hex(s_buf, s_data_len);
+        }
+
+        /* 无论校验成败，只要进入收尾都必须释放动态内存并置 NULL，防泄漏/野指针 */
+        if (s_buf != NULL)
+        {
+          vPortFree(s_buf);
+          s_buf = NULL;
+        }
+        s_state = STATE_WAIT_HEAD;
+      }
       break;
 
     default:
-      s_state = PARSE_WAIT_HEAD;
+      if (s_buf != NULL)
+      {
+        vPortFree(s_buf);
+        s_buf = NULL;
+      }
+      s_state = STATE_WAIT_HEAD;
       break;
   }
 }
