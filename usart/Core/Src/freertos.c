@@ -97,6 +97,14 @@ QueueHandle_t uart_rx_queue = NULL;
 volatile uint32_t g_ringbuf_overflow_cnt = 0;
 volatile uint32_t g_uart_notify_err_cnt = 0;
 volatile uint32_t g_uart_dma_err_cnt = 0;
+static volatile uint16_t s_dma_old_pos = 0;
+static volatile uint8_t s_uart_need_reset = 0;
+static volatile uint8_t s_uart_dma_restart_needed = 0;
+
+/* V3 协议解析状态（模块级，便于溢出/错误后统一复位） */
+static parse_state_t s_parse_state = PARSE_WAIT_HEAD;
+static uint8_t s_frame_buf[FRAME_MAX_LEN] = {0};
+static uint16_t s_frame_len = 0;
 
 /* USER CODE END Variables */
 /* Definitions for defaultTask */
@@ -113,7 +121,9 @@ void key_task(void *argument);
 void led_task(void *argument);
 static int ringbuf_write(ring_buf_t *rb, uint8_t data);
 static int ringbuf_read(ring_buf_t *rb, uint8_t *data);
+static void uart_parse_reset(void);
 static void uart_parse_byte(uint8_t byte);
+static HAL_StatusTypeDef uart_dma_restart(void);
 /* USER CODE END FunctionPrototypes */
 
 void StartDefaultTask(void *argument);
@@ -147,6 +157,9 @@ void MX_FREERTOS_Init(void) {
   key_event_queue = xQueueCreate(5, sizeof(key_event_t));
   key_irq_queue   = xQueueCreate(5, sizeof(key_irq_edge_t *));
   uart_rx_queue   = xQueueCreate(32, sizeof(uint8_t));
+  configASSERT(key_event_queue != NULL);
+  configASSERT(key_irq_queue != NULL);
+  configASSERT(uart_rx_queue != NULL);
   /* USER CODE END RTOS_QUEUES */
 
   /* Create the thread(s) */
@@ -178,19 +191,76 @@ void StartDefaultTask(void *argument)
   /* USER CODE BEGIN StartDefaultTask */
   uint8_t notify = 0;
   uint8_t ch = 0;
-  HAL_StatusTypeDef ret = HAL_UARTEx_ReceiveToIdle_DMA(&huart1, g_dma_rx_buf, DMA_RX_BUF_SIZE);
-  log_i("[V5] StartDefaultTask ready, uart_dma_ret=%d", ret);
+
+  if (uart_rx_queue == NULL)
+  {
+    log_e("[V5] uart_rx_queue create failed!");
+    for(;;)
+    {
+      osDelay(1000);
+    }
+  }
+
+  HAL_StatusTypeDef ret = uart_dma_restart();
+  if (ret != HAL_OK)
+  {
+    s_uart_dma_restart_needed = 1;
+    log_e("[V5] Initial HAL_UARTEx_ReceiveToIdle_DMA failed, ret=%d", ret);
+  }
+  else
+  {
+    log_i("[V5] StartDefaultTask ready, uart_dma_ret=%d", ret);
+  }
 
   /* Infinite loop */
   for(;;)
   {
+    if (s_uart_dma_restart_needed)
+    {
+      osDelay(100);
+      ret = uart_dma_restart();
+      if (ret == HAL_OK)
+      {
+        s_uart_dma_restart_needed = 0;
+        log_i("[V5] DMA receive restarted OK");
+      }
+      else
+      {
+        g_uart_dma_err_cnt++;
+      }
+      continue;
+    }
+
     if (pdPASS == xQueueReceive(uart_rx_queue, &notify, pdMS_TO_TICKS(100)))
     {
-      /* 从环形缓冲区取出所有新到的字节，逐个喂给 V3 状态机解包 */
-      while (0 == ringbuf_read(&g_uart_ringbuf, &ch))
+      if (s_uart_need_reset)
       {
-        uart_parse_byte(ch);
+        taskENTER_CRITICAL();
+        g_uart_ringbuf.head = 0;
+        g_uart_ringbuf.tail = 0;
+        s_uart_need_reset = 0;
+        taskEXIT_CRITICAL();
+        uart_parse_reset();
+        log_w("[V5] stream interrupted (error/overflow), ringbuf & parser reset");
       }
+      else
+      {
+        /* 从环形缓冲区取出所有新到的字节，逐个喂给 V3 状态机解包 */
+        while (0 == ringbuf_read(&g_uart_ringbuf, &ch))
+        {
+          uart_parse_byte(ch);
+        }
+      }
+    }
+    else if (s_uart_need_reset)
+    {
+      taskENTER_CRITICAL();
+      g_uart_ringbuf.head = 0;
+      g_uart_ringbuf.tail = 0;
+      s_uart_need_reset = 0;
+      taskEXIT_CRITICAL();
+      uart_parse_reset();
+      log_w("[V5] stream interrupted (error/overflow), ringbuf & parser reset");
     }
 
     if (g_ringbuf_overflow_cnt > 0)
@@ -291,43 +361,58 @@ static void verify_and_print_frame(const uint8_t *buf, uint16_t len)
 }
 
 /**
+ * @brief  复位 V3 解析状态机
+ */
+static void uart_parse_reset(void)
+{
+  s_frame_len   = 0;
+  s_parse_state = PARSE_WAIT_HEAD;
+}
+
+/**
+ * @brief  中止旧 DMA 接收、清零位置游标并从缓冲起点重新启动
+ */
+static HAL_StatusTypeDef uart_dma_restart(void)
+{
+  (void)HAL_UART_AbortReceive(&huart1);
+  s_dma_old_pos = 0;
+  return HAL_UARTEx_ReceiveToIdle_DMA(&huart1, g_dma_rx_buf, DMA_RX_BUF_SIZE);
+}
+
+/**
  * @brief  V3 状态机逐字节解包（帧头 0xFE，帧尾 0xFF）
  */
 static void uart_parse_byte(uint8_t byte)
 {
-  static parse_state_t s_state = PARSE_WAIT_HEAD;
-  static uint8_t s_frame_buf[FRAME_MAX_LEN] = {0};
-  static uint16_t s_len = 0;
-
-  switch (s_state)
+  switch (s_parse_state)
   {
     case PARSE_WAIT_HEAD:
       if (byte == FRAME_HEAD)
       {
-        s_len = 0;
-        s_state = PARSE_RECV_DATA;
+        s_frame_len = 0;
+        s_parse_state = PARSE_RECV_DATA;
       }
       break;
 
     case PARSE_RECV_DATA:
       if (byte == FRAME_TAIL)
       {
-        verify_and_print_frame(s_frame_buf, s_len);
-        s_state = PARSE_WAIT_HEAD;
+        verify_and_print_frame(s_frame_buf, s_frame_len);
+        s_parse_state = PARSE_WAIT_HEAD;
       }
-      else if (s_len < FRAME_MAX_LEN)
+      else if (s_frame_len < FRAME_MAX_LEN)
       {
-        s_frame_buf[s_len++] = byte;
+        s_frame_buf[s_frame_len++] = byte;
       }
       else
       {
-        s_len = 0;
-        s_state = PARSE_WAIT_HEAD;
+        s_frame_len = 0;
+        s_parse_state = PARSE_WAIT_HEAD;
       }
       break;
 
     default:
-      s_state = PARSE_WAIT_HEAD;
+      uart_parse_reset();
       break;
   }
 }
@@ -338,31 +423,31 @@ static void uart_parse_byte(uint8_t byte)
  */
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
 {
-  static uint16_t s_old_pos = 0;
-
   if (huart->Instance == USART1)
   {
-    if (Size != s_old_pos)
+    if (Size != s_dma_old_pos)
     {
-      if (Size > s_old_pos)
+      if (Size > s_dma_old_pos)
       {
-        /* 情况 A（没绕回）：直接搬运 s_old_pos ~ Size-1 */
-        for (uint16_t i = s_old_pos; i < Size; i++)
+        /* 情况 A（没绕回）：直接搬运 s_dma_old_pos ~ Size-1 */
+        for (uint16_t i = s_dma_old_pos; i < Size; i++)
         {
           if (0 != ringbuf_write(&g_uart_ringbuf, g_dma_rx_buf[i]))
           {
             g_ringbuf_overflow_cnt++;
+            s_uart_need_reset = 1;
           }
         }
       }
       else
       {
-        /* 情况 B（已绕回头部）：先搬尾段 s_old_pos ~ 末尾，再搬头段 0 ~ Size-1 */
-        for (uint16_t i = s_old_pos; i < DMA_RX_BUF_SIZE; i++)
+        /* 情况 B（已绕回头部）：先搬尾段 s_dma_old_pos ~ 末尾，再搬头段 0 ~ Size-1 */
+        for (uint16_t i = s_dma_old_pos; i < DMA_RX_BUF_SIZE; i++)
         {
           if (0 != ringbuf_write(&g_uart_ringbuf, g_dma_rx_buf[i]))
           {
             g_ringbuf_overflow_cnt++;
+            s_uart_need_reset = 1;
           }
         }
         for (uint16_t i = 0; i < Size; i++)
@@ -370,33 +455,47 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
           if (0 != ringbuf_write(&g_uart_ringbuf, g_dma_rx_buf[i]))
           {
             g_ringbuf_overflow_cnt++;
+            s_uart_need_reset = 1;
           }
         }
       }
 
-      s_old_pos = (Size == DMA_RX_BUF_SIZE) ? 0 : Size;
+      s_dma_old_pos = (Size == DMA_RX_BUF_SIZE) ? 0 : Size;
 
-      uint8_t notify = 1;
-      BaseType_t xHigherPriorityTaskWoken = pdFALSE;
-      if (pdPASS != xQueueSendFromISR(uart_rx_queue, &notify, &xHigherPriorityTaskWoken))
+      if (uart_rx_queue != NULL)
       {
-        g_uart_notify_err_cnt++;
+        uint8_t notify = 1;
+        BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+        if (pdPASS != xQueueSendFromISR(uart_rx_queue, &notify, &xHigherPriorityTaskWoken))
+        {
+          g_uart_notify_err_cnt++;
+        }
+        portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
       }
-      portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
     }
   }
 }
 
 /**
- * @brief  串口错误中断回调（如 ORE 溢出错误时自动恢复 DMA 空闲接收）
+ * @brief  串口错误中断回调（如 ORE 溢出错误时中止旧接收、清零位置游标并恢复 DMA）
  */
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
 {
   if (huart->Instance == USART1)
   {
-    if (HAL_OK != HAL_UARTEx_ReceiveToIdle_DMA(&huart1, g_dma_rx_buf, DMA_RX_BUF_SIZE))
+    s_uart_need_reset = 1;
+    if (HAL_OK != uart_dma_restart())
     {
       g_uart_dma_err_cnt++;
+      s_uart_dma_restart_needed = 1;
+    }
+
+    if (uart_rx_queue != NULL)
+    {
+      uint8_t notify = 1;
+      BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+      (void)xQueueSendFromISR(uart_rx_queue, &notify, &xHigherPriorityTaskWoken);
+      portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
     }
   }
 }
