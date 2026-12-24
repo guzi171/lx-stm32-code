@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+<style>
+  .hl { background: color-mix(in srgb, var(--primary) 22%, transparent); outline: 1.5px solid color-mix(in srgb, var(--primary) 70%, transparent); border-radius: 4px; padding: 0 3px; font-weight: 700; }
+  .muted { color: var(--muted-foreground); }
+  .box { border: 1.5px solid var(--card-border); background: var(--card); border-radius: 8px; transition: all .3s; }
+  .flyer { position: fixed; z-index: 60; pointer-events: none; transition-property: transform; transition-timing-function: cubic-bezier(.45,.05,.25,1); }
+  @keyframes pop { 0% { transform: scale(1) } 40% { transform: scale(1.15) } 100% { transform: scale(1) } }
+  .pop { animation: pop .45s ease; }
+  #frame { transition: left .45s ease, top .45s ease, width .45s ease, height .45s ease, opacity .3s, border-color .3s, background .3s; }
+</style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-0 m-0">
+<div class="max-w-6xl mx-auto px-3 sm:px-5 py-4 space-y-3">
+
+  <!-- 标题 + 进度 -->
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div>
+      <div class="text-xs muted">t08-01 Bootloader · 跳转代码图解</div>
+      <h1 id="title" class="text-lg sm:text-xl font-bold"></h1>
+    </div>
+    <div id="dots" class="flex flex-wrap gap-1"></div>
+  </div>
+
+  <!-- 当前代码 -->
+  <div class="box p-3 sm:p-4">
+    <div class="text-xs muted mb-1">正在讲的代码（高亮的就是这一步的零件）</div>
+    <pre id="code" class="font-mono text-sm sm:text-base whitespace-pre-wrap leading-relaxed m-0"></pre>
+  </div>
+
+  <!-- 解说 -->
+  <div class="box p-3 sm:p-4" style="border-color: color-mix(in srgb, var(--primary) 45%, var(--card-border));">
+    <p id="say" class="text-base sm:text-lg font-semibold leading-relaxed m-0"></p>
+    <p id="note" class="text-sm muted leading-relaxed mt-1.5 mb-0"></p>
+    <div id="extra" class="mt-2 flex flex-wrap gap-2"></div>
+  </div>
+
+  <!-- 主画面 -->
+  <div class="grid gap-3 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+
+    <!-- 左：Flash 格子 -->
+    <div class="box p-3 sm:p-4">
+      <div class="text-sm font-semibold mb-3">Flash 里 APP 开头的格子 <span class="muted font-normal">（每格 = 1 字节，格子下面小字 = 它的地址）</span></div>
+      <div id="mem" class="relative">
+        <div class="grid gap-2 items-end text-xs muted mb-2 grid-cols-[84px_repeat(4,minmax(0,1fr))] sm:grid-cols-[96px_repeat(4,minmax(0,1fr))_120px]">
+          <div>这一行起始地址</div><div class="col-span-4 text-center">4 个格子</div><div class="hidden sm:block">这 4 格存的是</div>
+        </div>
+        <div id="memRows" class="space-y-3"></div>
+        <div id="frame" class="absolute pointer-events-none rounded-lg border-[2.5px] opacity-0" style="left:0;top:0;width:0;height:0">
+          <span id="frameLabel" class="absolute left-0 -top-1 -translate-y-full text-xs font-bold whitespace-nowrap px-1.5 py-0.5 rounded border bg-[var(--card)]"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右：工作台 -->
+    <div class="space-y-3">
+      <div class="box p-3">
+        <div class="text-xs muted mb-1.5">表达式现在是什么</div>
+        <div class="flex items-center gap-3 flex-wrap">
+          <div id="numVal" class="box font-mono font-bold text-lg px-3 py-1.5 min-w-[130px] text-center">—</div>
+          <div id="numKind" class="text-sm font-semibold"></div>
+        </div>
+      </div>
+
+      <div class="box p-3">
+        <div class="text-xs muted mb-1.5">① 读出来的顺序（内存里从左到右）</div>
+        <div id="slotsA" class="grid grid-cols-4 gap-1.5"></div>
+        <div id="flipNote" class="text-center text-sm font-semibold my-1.5 transition-opacity" style="opacity:.3">↓ 小端：低位在前，所以倒过来拼 ↓</div>
+        <div class="text-xs muted mb-1.5">② 倒过来拼</div>
+        <div id="slotsB" class="grid grid-cols-4 gap-1.5"></div>
+        <div class="flex items-center gap-2 mt-2.5 flex-wrap">
+          <span class="text-sm muted">= </span>
+          <div id="result" class="box font-mono font-bold text-lg px-3 py-1 min-w-[130px] text-center">—</div>
+          <span id="resultNote" class="text-sm font-semibold"></span>
+        </div>
+      </div>
+
+      <div class="box p-3">
+        <div class="text-xs muted mb-1.5">C 变量</div>
+        <div class="grid grid-cols-3 gap-2">
+          <div><div class="text-xs font-mono muted">msp</div><div id="v-msp" class="box font-mono font-bold text-sm px-1 py-1.5 text-center">—</div></div>
+          <div><div class="text-xs font-mono muted">addr</div><div id="v-addr" class="box font-mono font-bold text-sm px-1 py-1.5 text-center">—</div></div>
+          <div><div class="text-xs font-mono muted">jump（函数指针）</div><div id="v-jump" class="box font-mono font-bold text-sm px-1 py-1.5 text-center">—</div></div>
+        </div>
+        <div class="text-xs muted mt-3 mb-1.5">CPU 寄存器（CPU 自己身上的“小抽屉”）</div>
+        <div class="grid grid-cols-2 gap-2">
+          <div><div class="text-xs muted"><b class="font-mono">MSP</b> 栈在哪</div><div id="r-MSP" class="box font-mono font-bold text-sm px-1 py-1.5 text-center">—</div></div>
+          <div><div class="text-xs muted"><b class="font-mono">PC</b> 下一条指令在哪</div><div id="r-PC" class="box font-mono font-bold text-sm px-1 py-1.5 text-center">—</div></div>
+        </div>
+        <div id="banner" class="hidden mt-3 rounded-lg p-2.5 text-sm font-semibold text-center" style="background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); border:1.5px solid var(--success)">
+          ✅ CPU 现在执行 APP 的 Reset_Handler → SystemInit → APP 的 main()，Bootloader 的活儿干完了
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 控制 -->
+  <div class="flex flex-wrap items-center justify-between gap-2 pb-2">
+    <div class="text-xs muted">键盘：← 上一步 · → 下一步 · 空格 重播</div>
+    <div class="flex gap-2">
+      <button id="speedBtn" class="box px-3 py-1.5 text-sm cursor-pointer hover:opacity-80">速度：正常</button>
+      <button id="prevBtn" class="box px-3 py-1.5 text-sm cursor-pointer hover:opacity-80">← 上一步</button>
+      <button id="replayBtn" class="box px-3 py-1.5 text-sm cursor-pointer hover:opacity-80">↻ 重播动画</button>
+      <button id="nextBtn" class="px-4 py-1.5 text-sm font-semibold rounded-lg cursor-pointer hover:opacity-90" style="background: var(--primary); color: var(--primary-foreground)">下一步 →</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const ROWS = [
+  { addr: '0x08019000', off: '+0',  bytes: ['00','18','00','20'], meaning: 'APP 栈顶（给 MSP）' },
+  { addr: '0x08019004', off: '+4',  bytes: ['E5','91','01','08'], meaning: 'Reset_Handler 地址' },
+  { addr: '0x08019008', off: '+8',  bytes: ['21','92','01','08'], meaning: 'NMI_Handler 地址' },
+  { addr: '0x0801900C', off: '+12', bytes: ['39','92','01','08'], meaning: 'HardFault 地址' },
+  { addr: '0x08019010', off: '+16', bytes: ['51','92','01','08'], meaning: 'MemManage 地址' },
+];
+
+const $ = id => document.getElementById(id);
+const C = t => ({ primary: 'var(--primary)', success: 'var(--success)', error: 'var(--error)', warning: 'var(--warning)', muted: 'var(--muted-foreground)' }[t] || 'var(--primary)');
+const soft = t => `color-mix(in srgb, ${C(t)} 16%, transparent)`;
+const hex = n => '0x' + n.toString(16).toUpperCase().padStart(8, '0');
+const H = s => `<span class="hl">${s}</span>`;
+const cell = (r, c) => $(`c${r}${c}`);
+const slotA = i => $(`sa${i}`);
+const slotB = i => $(`sb${i}`);
+
+/* ---------- 构建格子 ---------- */
+$('memRows').innerHTML = ROWS.map((row, r) => `
+  <div class="grid gap-2 items-center grid-cols-[84px_repeat(4,minmax(0,1fr))] sm:grid-cols-[96px_repeat(4,minmax(0,1fr))_120px]">
+    <div class="font-mono text-xs leading-tight"><div class="font-semibold">${row.addr}</div><div class="muted">${row.off}</div></div>
+    ${row.bytes.map((b, c) => `
+      <div id="c${r}${c}" class="box text-center py-1.5">
+        <div class="font-mono font-bold text-base">${b}</div>
+        <div class="font-mono text-xs muted">…${(0x9000 + r * 4 + c).toString(16).toUpperCase()}</div>
+      </div>`).join('')}
+    <div class="hidden sm:block text-xs muted leading-tight">${row.meaning}</div>
+  </div>`).join('');
+const slotHtml = p => [0,1,2,3].map(i => `<div id="${p}${i}" class="box font-mono font-bold text-base text-center py-1.5 muted">·</div>`).join('');
+$('slotsA').innerHTML = slotHtml('sa');
+$('slotsB').innerHTML = slotHtml('sb');
+
+/* ---------- 动画基础 ---------- */
+let runId = 0, speed = 1, cur = 0;
+const CANCEL = {};
+function wait(ms) {
+  const my = runId;
+  return new Promise((res, rej) => setTimeout(() => (my === runId ? res() : rej(CANCEL)), ms * speed));
+}
+function paint(el, text, tone) {
+  el.textContent = text;
+  el.style.borderColor = C(tone); el.style.color = C(tone); el.style.background = soft(tone);
+  el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+}
+function blank(el, text = '—') {
+  el.textContent = text; el.style.borderColor = ''; el.style.background = ''; el.style.color = 'var(--muted-foreground)';
+}
+function fly(fromEl, toEl, text, tone = 'primary') {
+  const my = runId;
+  return new Promise((res, rej) => {
+    const a = fromEl.getBoundingClientRect(), b = toEl.getBoundingClientRect();
+    const f = document.createElement('div');
+    f.className = 'flyer font-mono font-bold rounded-md flex items-center justify-center border-2 text-base';
+    const dur = 520 * speed;
+    Object.assign(f.style, {
+      left: a.left + 'px', top: a.top + 'px', width: a.width + 'px', height: a.height + 'px',
+      borderColor: C(tone), color: C(tone), background: 'var(--card)', transitionDuration: dur + 'ms',
+      boxShadow: '0 6px 18px rgba(0,0,0,.18)'
+    });
+    f.textContent = text;
+    document.body.appendChild(f);
+    f.getBoundingClientRect();
+    const dx = (b.left + b.width / 2) - (a.left + a.width / 2), dy = (b.top + b.height / 2) - (a.top + a.height / 2);
+    f.style.transform = `translate(${dx}px, ${dy}px)`;
+    setTimeout(() => { f.remove(); my === runId ? res() : rej(CANCEL); }, dur + 30);
+  });
+}
+
+/* ---------- 取景框 ---------- */
+let frameState = null;
+function setFrame(r, c, len, tone, label) { frameState = { r, c, len, tone, label }; placeFrame(); }
+function hideFrame() { frameState = null; $('frame').style.opacity = 0; }
+function placeFrame() {
+  const fr = $('frame');
+  if (!frameState) { fr.style.opacity = 0; return; }
+  const { r, c, len, tone, label } = frameState;
+  const m = $('mem').getBoundingClientRect(), a = cell(r, c).getBoundingClientRect(), b = cell(r, c + len - 1).getBoundingClientRect();
+  const pad = 4;
+  Object.assign(fr.style, {
+    left: (a.left - m.left - pad) + 'px', top: (a.top - m.top - pad) + 'px',
+    width: (b.right - a.left + pad * 2) + 'px', height: (a.height + pad * 2) + 'px',
+    borderColor: C(tone), background: soft(tone), opacity: 1
+  });
+  const lb = $('frameLabel');
+  lb.textContent = label; lb.style.color = C(tone); lb.style.borderColor = C(tone);
+}
+window.addEventListener('resize', placeFrame);
+
+/* ---------- 工作台 ---------- */
+function setNum(val, kind, tone = 'muted') {
+  if (val == null) { blank($('numVal')); $('numKind').textContent = ''; return; }
+  paint($('numVal'), val, tone); $('numKind').textContent = kind; $('numKind').style.color = C(tone);
+}
+function clearSlots() {
+  for (let i = 0; i < 4; i++) { blank(slotA(i), '·'); blank(slotB(i), '·'); }
+  $('flipNote').style.opacity = .3; blank($('result')); $('resultNote').textContent = '';
+}
+function setVar(name, val, tone = 'success') { const el = $('v-' + name); val == null ? blank(el) : paint(el, val, tone); }
+function setReg(name, val, tone = 'success') { const el = $('r-' + name); val == null ? blank(el) : paint(el, val, tone); }
+function resetAll() {
+  hideFrame(); clearSlots(); setNum(null);
+  ['msp', 'addr', 'jump'].forEach(v => setVar(v, null));
+  setReg('MSP', null); setReg('PC', null);
+  $('banner').classList.add('hidden'); $('extra').innerHTML = '';
+}
+async function readRow(r, tone, note) {
+  clearSlots();
+  await wait(500);
+  for (let i = 0; i < 4; i++) { await fly(cell(r, i), slotA(i), ROWS[r].bytes[i], tone); paint(slotA(i), ROWS[r].bytes[i], tone); }
+  await wait(400);
+  $('flipNote').style.opacity = 1;
+  await wait(700);
+  for (let i = 0; i < 4; i++) { await fly(slotA(i), slotB(3 - i), ROWS[r].bytes[i], tone); paint(slotB(3 - i), ROWS[r].bytes[i], tone); }
+  await wait(300);
+  const v = '0x' + [...ROWS[r].bytes].reverse().join('');
+  paint($('result'), v, tone); $('resultNote').textContent = note; $('resultNote').style.color = C(tone);
+  return v;
+}
+function fillRead(r, tone, note) {
+  for (let i = 0; i < 4; i++) { paint(slotA(i), ROWS[r].bytes[i], tone); paint(slotB(3 - i), ROWS[r].bytes[i], tone); }
+  $('flipNote').style.opacity = 1;
+  paint($('result'), '0x' + [...ROWS[r].bytes].reverse().join(''), tone);
+  $('resultNote').textContent = note; $('resultNote').style.color = C(tone);
+}
+
+/* ---------- 每一步 ---------- */
+const FIVE = `uint32_t  msp  = *(uint32_t *)0x08019000;
+uint32_t  addr = *(uint32_t *)(0x08019000 + 4);
+pFunction jump = (pFunction)addr;
+__set_MSP(msp);
+jump();`;
+
+const scenes = [
+  {
+    title: '要看懂的，就是这 5 行',
+    code: FIVE,
+    say: 'Bootloader 跳到 APP，核心代码就这 5 行。后面每一步只讲其中一个零件。',
+    note: '你已经懂“先跑 BL、再跳 APP”的大流程，这里不打比方，只讲代码本身到底在格子里干了什么。点「下一步」或按 → 键。',
+    async run() {}
+  },
+  {
+    title: '一个地址 = 一个格子 = 1 字节',
+    code: '// Flash 就是一排格子：一个地址对应一个格子，一个格子装 1 字节',
+    say: 'Flash 就是一排格子。每个地址对应一个格子，每个格子只装 1 个字节（两位十六进制数，比如 E5）。',
+    note: '看左边：每个格子下面的小字就是它的地址，依次 +1。APP 就烧在从 0x08019000 开始的这一段。',
+    async run() {
+      for (let k = 0; k < 8; k++) {
+        const r = Math.floor(k / 4), c = k % 4;
+        setFrame(r, c, 1, 'primary', `地址 ${hex(0x08019000 + k)} → 1 格 = 1 字节`);
+        await wait(650);
+      }
+    }
+  },
+  {
+    title: '0x08019000 现在只是一个数字',
+    code: `uint32_t msp = *(uint32_t *)${H('0x08019000')};`,
+    say: '先看最右边：0x08019000 在 C 语言眼里只是一个普通整数，跟 123 没有区别。',
+    note: '它就像写在纸上的门牌号——还没有去敲任何格子的门，所以左边一个格子都没亮。',
+    async run() {
+      await wait(300);
+      setNum('0x08019000', '普通整数（还没指向任何格子）', 'muted');
+    }
+  },
+  {
+    title: '(uint32_t *)：把数字变成指针，并定好一次读几格',
+    code: `uint32_t msp = *${H('(uint32_t *)')}0x08019000;`,
+    say: '(uint32_t *) 是强制转换：告诉编译器“这个数是个地址，从这里开始，一次读 4 格”。',
+    note: 'uint8_t = 8 位 = 1 字节 → 一次读 1 格；uint32_t = 32 位 = 4 字节 → 一次读 4 格。动画放完，可以点下面两个按钮自己对比。',
+    async run() {
+      setNum('0x08019000', '普通整数', 'muted');
+      await wait(800);
+      setNum('0x08019000', '变成指针：指向 0x08019000', 'primary');
+      setFrame(0, 0, 1, 'warning', '如果写 (uint8_t *)：一次只框 1 格');
+      await wait(2200);
+      setFrame(0, 0, 4, 'primary', '写 (uint32_t *)：一次框 4 格');
+      $('extra').innerHTML = `
+        <button class="box px-3 py-1 text-sm font-mono cursor-pointer" onclick="setFrame(0,0,1,'warning','(uint8_t *)：一次只框 1 格')">看 (uint8_t *)</button>
+        <button class="box px-3 py-1 text-sm font-mono cursor-pointer" onclick="setFrame(0,0,4,'primary','(uint32_t *)：一次框 4 格')">看 (uint32_t *)</button>`;
+    }
+  },
+  {
+    title: '最左边的 *：真的去读，再倒过来拼',
+    code: `uint32_t msp = ${H('*')}(uint32_t *)0x08019000;`,
+    say: '最左边的 * 才是“真的去读”。把框里 4 格取出来是 00 18 00 20，倒过来拼成 0x20001800。',
+    note: '为什么要倒过来？STM32 是“小端”：一个数的低位字节放在前面（小地址）。所以读出来要反着拼。这个值就是 APP 的栈顶，存进变量 msp。',
+    async run() {
+      setNum('0x08019000', '指针（一次读 4 格）', 'primary');
+      setFrame(0, 0, 4, 'primary', '* 去读这 4 格');
+      const v = await readRow(0, 'primary', '← APP 栈顶地址');
+      setNum(v, '读出来的值（又是一个普通整数）', 'success');
+      await wait(500);
+      await fly($('result'), $('v-msp'), v, 'success'); setVar('msp', v);
+    }
+  },
+  {
+    title: '+4 正确写法：括号里先算数字，再变指针',
+    code: `uint32_t addr = *(uint32_t *)${H('(0x08019000 + 4)')};`,
+    say: '括号里先算：0x08019000 + 4 = 0x08019004。普通数字 +1 就是往后 1 格，+4 就是往后 4 格。',
+    note: '算出 0x08019004 后，同样转成 (uint32_t *)、读 4 格、倒过来拼 → 0x080191E5，这是 APP 启动函数 Reset_Handler 的地址，存进 addr。',
+    async run() {
+      setVar('msp', '0x20001800');
+      setNum('0x08019000', '普通整数', 'muted');
+      setFrame(0, 0, 1, 'muted', '+0');
+      for (let k = 1; k <= 4; k++) {
+        await wait(700);
+        setFrame(Math.floor(k / 4), k % 4, 1, 'warning', `+${k} → ${hex(0x08019000 + k)}`);
+        setNum(hex(0x08019000 + k), `普通整数 +${k}（往后 ${k} 格）`, 'warning');
+      }
+      await wait(900);
+      setNum('0x08019004', '变成指针（一次读 4 格）', 'primary');
+      setFrame(1, 0, 4, 'primary', '(uint32_t *) 后，* 读这 4 格');
+      const v = await readRow(1, 'primary', '← Reset_Handler 地址');
+      setNum(v, '读出来的值', 'success');
+      await wait(500);
+      await fly($('result'), $('v-addr'), v, 'success'); setVar('addr', v);
+    }
+  },
+  {
+    title: '+4 错误写法：先变指针再加，一下跳了 16 格',
+    code: `uint32_t addr = *${H('((uint32_t *)0x08019000 + 4)')};   // ✗ 错误写法`,
+    say: '如果先变成 uint32_t 指针再 +4：指针 +1 会跳过“一份”= 4 格，+4 就跳了 16 格！',
+    note: '结果读到 0x08019251（别的中断函数地址），跳过去程序直接跑飞。记法：+4 在括号里 = 按“格”加；+4 在括号外 = 按“份”加，一份 4 格。',
+    async run() {
+      setVar('msp', '0x20001800');
+      setNum('0x08019000', '已经是 uint32_t 指针', 'primary');
+      setFrame(0, 0, 4, 'primary', '(uint32_t *)0x08019000：一份 = 4 格');
+      for (let k = 1; k <= 4; k++) {
+        await wait(1000);
+        setFrame(k, 0, 4, 'error', `指针 +${k}：跳了 ${k} 份 = ${k * 4} 格`);
+        setNum(hex(0x08019000 + k * 4), `指针 +${k}（每 +1 跳 4 格）`, 'error');
+      }
+      await readRow(4, 'error', '✗ 读错了地方，跳过去就跑飞');
+    }
+  },
+  {
+    title: '(pFunction)：把这个数字当成“函数地址”',
+    code: `typedef void (*pFunction)(void);   // 起外号：pFunction = 没参数、没返回值的函数的地址\npFunction jump = ${H('(pFunction)addr')};`,
+    say: 'addr 现在只是个整数，C 语言不让你“执行”一个整数。转成 pFunction 后，它就是“函数地址”，才允许写 jump()。',
+    note: 'typedef 就是起外号，pFunction 只是个类型名字。注意：数值没变，还是 0x080191E5，变的只是编译器眼里“它是什么”。',
+    async run() {
+      setVar('msp', '0x20001800'); setVar('addr', '0x080191E5');
+      fillRead(1, 'primary', '← Reset_Handler 地址');
+      setFrame(1, 0, 4, 'success', '这 4 格拼出来的就是启动函数地址');
+      setNum('0x080191E5', 'addr：普通整数，不能执行', 'muted');
+      await wait(1400);
+      setNum('0x080191E5', '(pFunction) 后：函数地址 ▶ 可以加 () 执行', 'success');
+      await wait(800);
+      await fly($('numVal'), $('v-jump'), '0x080191E5', 'success'); setVar('jump', '0x080191E5 ▶');
+    }
+  },
+  {
+    title: '__set_MSP(msp)：先把 APP 的栈摆好',
+    code: `pFunction jump = (pFunction)addr;\n${H('__set_MSP(msp);')}`,
+    say: 'MSP 是 CPU 里的“栈指针”寄存器，记录栈在哪。跳过去之前，先把 APP 自己的栈顶 0x20001800 填进去。',
+    note: '你之前说的“STOP”，如果指的是 SP / MSP（Stack Pointer，栈指针），说的就是这一步。',
+    async run() {
+      setVar('msp', '0x20001800'); setVar('addr', '0x080191E5'); setVar('jump', '0x080191E5 ▶');
+      setReg('MSP', 'BL 的旧值', 'muted'); setReg('PC', '还在 BL 里', 'muted');
+      await wait(900);
+      await fly($('v-msp'), $('r-MSP'), '0x20001800', 'success');
+      setReg('MSP', '0x20001800', 'success');
+    }
+  },
+  {
+    title: 'jump()：CPU 跳去 APP',
+    code: `__set_MSP(msp);\n${H('jump();')}`,
+    say: '调用 jump()：CPU 的 PC（下一条要执行的指令地址）变成 0x080191E5，从这一刻起执行的就是 APP。',
+    note: '地址末位 E5 是奇数，这不是错：Cortex-M 用最低位 1 表示 Thumb 指令，CPU 自动处理。',
+    async run() {
+      setVar('msp', '0x20001800'); setVar('addr', '0x080191E5'); setVar('jump', '0x080191E5 ▶');
+      setReg('MSP', '0x20001800', 'success'); setReg('PC', '还在 BL 里', 'muted');
+      await wait(900);
+      await fly($('v-jump'), $('r-PC'), '0x080191E5', 'success');
+      setReg('PC', '0x080191E5', 'success');
+      setFrame(1, 0, 4, 'success', 'CPU 去执行这个地址的代码');
+      await wait(500);
+      $('banner').classList.remove('hidden');
+    }
+  },
+  {
+    title: '回到你的骨架：TODO 就是这几步拼起来',
+    code: `TODO 1  typedef ... pFunction;            → 第 8 步
+TODO 3  读 APP 开头 4 字节 = 栈顶 msp      → 第 3、4、5 步（“校验”那一半下次单独讲）
+TODO 4  读 +4 处 4 字节，再转成函数指针    → 第 6、8 步（小心第 7 步的括号坑）
+TODO 5  __set_MSP(...);  然后调用它         → 第 9、10 步`,
+    say: '整个跳转就是：去 APP 开头取两个 4 字节的数，第一个塞给 MSP，第二个当函数调用。',
+    note: '现在关掉网页，凭印象在 bootloader_jump_skeleton.c 里写 TODO 1、3、4、5，写完发给我 Review。忘了哪步，点上面的数字回去看。',
+    async run() {
+      setVar('msp', '0x20001800'); setVar('addr', '0x080191E5'); setVar('jump', '0x080191E5 ▶');
+      setReg('MSP', '0x20001800', 'success'); setReg('PC', '0x080191E5', 'success');
+      $('banner').classList.remove('hidden');
+      await wait(200);
+      setFrame(0, 0, 4, 'success', '第 1 个数 → MSP');
+      await wait(1600);
+      setFrame(1, 0, 4, 'success', '第 2 个数 → 当函数调用');
+    }
+  },
+];
+
+/* ---------- 导航 ---------- */
+$('dots').innerHTML = scenes.map((_, i) => `<button data-i="${i}" class="dot w-7 h-7 rounded-md text-xs font-mono font-bold border cursor-pointer">${i + 1}</button>`).join('');
+document.querySelectorAll('.dot').forEach(b => b.onclick = () => go(+b.dataset.i));
+
+async function go(i) {
+  cur = Math.max(0, Math.min(scenes.length - 1, i));
+  runId++;
+  document.querySelectorAll('.flyer').forEach(e => e.remove());
+  const s = scenes[cur];
+  $('title').textContent = `第 ${cur + 1} 步 / ${scenes.length}：${s.title}`;
+  $('code').innerHTML = s.code;
+  $('say').textContent = s.say;
+  $('note').textContent = s.note;
+  document.querySelectorAll('.dot').forEach((b, k) => {
+    const on = k === cur;
+    b.style.background = on ? 'var(--primary)' : 'var(--card)';
+    b.style.color = on ? 'var(--primary-foreground)' : (k < cur ? 'var(--foreground)' : 'var(--muted-foreground)');
+    b.style.borderColor = on ? 'var(--primary)' : 'var(--card-border)';
+  });
+  $('prevBtn').style.opacity = cur === 0 ? .4 : 1;
+  $('nextBtn').style.opacity = cur === scenes.length - 1 ? .4 : 1;
+  resetAll();
+  try { await s.run(); } catch (e) { if (e !== CANCEL) console.error(e); }
+}
+$('prevBtn').onclick = () => go(cur - 1);
+$('nextBtn').onclick = () => go(cur + 1);
+$('replayBtn').onclick = () => go(cur);
+$('speedBtn').onclick = () => { speed = speed === 1 ? 1.8 : 1; $('speedBtn').textContent = speed === 1 ? '速度：正常' : '速度：慢'; go(cur); };
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') go(cur + 1);
+  else if (e.key === 'ArrowLeft') go(cur - 1);
+  else if (e.key === ' ') { e.preventDefault(); go(cur); }
+});
+go(0);
+</script>
+</body>
+</html>

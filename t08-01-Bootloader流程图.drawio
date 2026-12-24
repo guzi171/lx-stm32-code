@@ -1,0 +1,180 @@
+<mxfile host="app.diagrams.net" modified="2026-12-20T18:00:00.000Z" agent="Antigravity" version="24.7.17" type="device">
+  <diagram id="page-jump-flow" name="1-启动与跳转流程图">
+    <mxGraphModel dx="1280" dy="920" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="960" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Title Banner -->
+        <mxCell id="t1" value="STM32F411CEUx 上电启动与 Bootloader → APP 跳转流程图（t08-01）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1e293b;strokeColor=#0f172a;fontColor=#ffffff;fontSize=16;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="80" y="20" width="980" height="44" as="geometry" />
+        </mxCell>
+
+        <!-- Column Headers -->
+        <mxCell id="lane-hw" value="阶段 A：芯片硬件与 BootROM" style="swimlane;startSize=32;fillColor=#f8fafc;strokeColor=#94a3b8;fontColor=#0f172a;fontStyle=1;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="80" y="84" width="290" height="820" as="geometry" />
+        </mxCell>
+        <mxCell id="lane-bl" value="阶段 B：用户 Bootloader（0x08000000）" style="swimlane;startSize=32;fillColor=#eff6ff;strokeColor=#3b82f6;fontColor=#1e3a8a;fontStyle=1;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="405" y="84" width="330" height="820" as="geometry" />
+        </mxCell>
+        <mxCell id="lane-app" value="阶段 C：用户 APP（0x08019000 / 0x08008000）" style="swimlane;startSize=32;fillColor=#ecfdf5;strokeColor=#10b981;fontColor=#065f46;fontStyle=1;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="770" y="84" width="290" height="820" as="geometry" />
+        </mxCell>
+
+        <!-- Lane A Nodes -->
+        <mxCell id="a1" value="上电 / 硬件复位&#xa;寄存器恢复默认状态" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#475569;fontSize=12;fontStyle=1;" vertex="1" parent="lane-hw">
+          <mxGeometry x="45" y="60" width="200" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="a2" value="执行固化 BootROM&#xa;初始化 HSI 与 Flash 控制器" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#475569;fontSize=12;" vertex="1" parent="lane-hw">
+          <mxGeometry x="45" y="150" width="200" height="58" as="geometry" />
+        </mxCell>
+        <mxCell id="a3" value="检测 BOOT 引脚模式？" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=12;fontStyle=1;" vertex="1" parent="lane-hw">
+          <mxGeometry x="40" y="248" width="210" height="84" as="geometry" />
+        </mxCell>
+        <mxCell id="a4" value="System Memory&#xa;执行厂商 ISP / USB DFU" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#64748b;fontSize=11;" vertex="1" parent="lane-hw">
+          <mxGeometry x="45" y="390" width="200" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="a5" value="内部 SRAM (0x20000000)&#xa;从 RAM 调试启动" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#64748b;fontSize=11;" vertex="1" parent="lane-hw">
+          <mxGeometry x="45" y="476" width="200" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="a6" value="内部 Flash (0x08000000)&#xa;读首字 MSP &amp; +4 复位向量&#xa;进入 Bootloader startup" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;fontSize=11;fontStyle=1;" vertex="1" parent="lane-hw">
+          <mxGeometry x="45" y="576" width="200" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="a-note" value="关键结论：&#xa;只烧 APP 到偏移地址无法启动，&#xa;因为硬件复位固定只认 0x08000000。" style="shape=note;whiteSpace=wrap;html=1;size=14;fillColor=#fffbeb;strokeColor=#f59e0b;fontSize=11;align=left;spacingLeft=8;" vertex="1" parent="lane-hw">
+          <mxGeometry x="28" y="690" width="234" height="84" as="geometry" />
+        </mxCell>
+
+        <!-- Lane B Nodes -->
+        <mxCell id="b1" value="BL 初始化：&#xa;SCB-&gt;VTOR = FLASH_BASE | 0x0;&#xa;时钟 / USART1 (115200 8N1) / MicroLIB" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;fontSize=11;" vertex="1" parent="lane-bl">
+          <mxGeometry x="35" y="60" width="260" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="b2" value="输出 BL 启动日志（必须在 DeInit 前）&#xa;printf(&quot;bootloader running...\r\n&quot;);&#xa;等待 UART_FLAG_TC / HAL_Delay(5)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;fontSize=11;" vertex="1" parent="lane-bl">
+          <mxGeometry x="35" y="156" width="260" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="b3" value="安检门：APP 栈顶合法？&#xa;((*(APP_ADDR) &amp; 0x2FFE0000) == 0x20000000)" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontStyle=1;" vertex="1" parent="lane-bl">
+          <mxGeometry x="18" y="256" width="294" height="96" as="geometry" />
+        </mxCell>
+        <mxCell id="b-err" value="校验失败（空白 0xFFFFFFFF / 越界）&#xa;停留在 BL 报错并等待升级" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fee2e2;strokeColor=#dc2626;fontColor=#991b1b;fontSize=11;" vertex="1" parent="lane-bl">
+          <mxGeometry x="35" y="392" width="260" height="58" as="geometry" />
+        </mxCell>
+        <mxCell id="b4" value="关闭现场 DisablePeripherals()&#xa;1. HAL_UART_DeInit(&amp;huart1)&#xa;2. SysTick CTRL/LOAD/VAL = 0&#xa;3. 清 NVIC 使能/挂起（若开外设中断）&#xa;4. __disable_irq()  &amp;  __set_CONTROL(0)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;fontSize=11;align=left;spacingLeft=10;" vertex="1" parent="lane-bl">
+          <mxGeometry x="30" y="486" width="270" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="b5" value="读 APP_ADDR + 4 复位向量 (thumb=1)&#xa;jumpAddr = *(__IO uint32_t*)(APP_ADDR + 4);&#xa;JumpToApp = (pFunction)jumpAddr;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;fontSize=11;" vertex="1" parent="lane-bl">
+          <mxGeometry x="30" y="610" width="270" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="b6" value="切换主栈指针并跳走！&#xa;__set_MSP(*(__IO uint32_t*)APP_ADDR);&#xa;JumpToApp();" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#1d4ed8;fontSize=11;fontStyle=1;" vertex="1" parent="lane-bl">
+          <mxGeometry x="30" y="710" width="270" height="66" as="geometry" />
+        </mxCell>
+
+        <!-- Lane C Nodes -->
+        <mxCell id="c1" value="APP 启动文件 startup_stm32f411xe.s&#xa;执行 APP Reset_Handler&#xa;复制 .data / 清零 .bss / __main" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d1fae5;strokeColor=#059669;fontSize=11;fontStyle=1;" vertex="1" parent="lane-app">
+          <mxGeometry x="35" y="60" width="220" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="c2" value="APP main() 入口第一时间&#xa;HAL_DeInit(); HAL_RCC_DeInit();&#xa;SCB-&gt;VTOR = FLASH_BASE | OFFSET;&#xa;__enable_irq();" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#059669;fontSize=11;align=left;spacingLeft=10;" vertex="1" parent="lane-app">
+          <mxGeometry x="25" y="168" width="240" height="84" as="geometry" />
+        </mxCell>
+        <mxCell id="c3" value="APP 正常初始化&#xa;HAL_Init() / SystemClock_Config()&#xa;MX_GPIO_Init() / MX_USART1_UART_Init()" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#059669;fontSize=11;" vertex="1" parent="lane-app">
+          <mxGeometry x="25" y="294" width="240" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="c4" value="APP 业务主循环 / FreeRTOS 任务&#xa;printf(&quot;APP helloworld!\r\n&quot;);&#xa;SysTick 与外设中断命中 APP 向量表" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d1fae5;strokeColor=#047857;fontSize=11;fontStyle=1;" vertex="1" parent="lane-app">
+          <mxGeometry x="25" y="408" width="240" height="74" as="geometry" />
+        </mxCell>
+        <mxCell id="c-cmp" value="对照实验（验证必做）：&#xa;若注释掉 SCB-&gt;VTOR 行，&#xa;SysTick 中断会跳回 BL 向量表，&#xa;导致 HAL_Delay() 卡死或 HardFault。" style="shape=note;whiteSpace=wrap;html=1;size=14;fillColor=#fef2f2;strokeColor=#ef4444;fontSize=11;align=left;spacingLeft=8;" vertex="1" parent="lane-app">
+          <mxGeometry x="25" y="528" width="240" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="c-next" value="8-2 OTA 升级扩展：&#xa;• BL 加 Ymodem + AES-256 解密&#xa;• Flash 分 BL / App Run / App Back&#xa;• 校验通过后写入并重启跳转" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f3ff;strokeColor=#7c3aed;fontColor=#4c1d95;fontSize=11;align=left;spacingLeft=10;" vertex="1" parent="lane-app">
+          <mxGeometry x="25" y="666" width="240" height="86" as="geometry" />
+        </mxCell>
+
+        <!-- Edges -->
+        <mxCell id="e-a1-a2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#475569;" edge="1" parent="lane-hw" source="a1" target="a2"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e-a2-a3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#475569;" edge="1" parent="lane-hw" source="a2" target="a3"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e-a3-a4" value="BOOT0=1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;strokeWidth=1.5;strokeColor=#64748b;" edge="1" parent="lane-hw" source="a3" target="a4"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e-a3-a5" value="RAM 模式" style="edgeStyle=orthogonalEdgeStyle;rounded=0;strokeWidth=1.5;strokeColor=#64748b;exitX=0;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="lane-hw" source="a3" target="a5"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="18" y="290" /><mxPoint x="18" y="504" /></Array></mxGeometry></mxCell>
+        <mxCell id="e-a3-a6" value="BOOT0=0 (默认)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#2563eb;exitX=1;exitY=0.5;entryX=1;entryY=0.5;" edge="1" parent="lane-hw" source="a3" target="a6"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="272" y="290" /><mxPoint x="272" y="612" /></Array></mxGeometry></mxCell>
+
+        <mxCell id="e-a6-b1" value="进入 BL main()" style="edgeStyle=orthogonalEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#2563eb;dashed=0;" edge="1" parent="1" source="a6" target="b1">
+          <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="388" y="696" /><mxPoint x="388" y="177" /></Array></mxGeometry>
+        </mxCell>
+
+        <mxCell id="e-b1-b2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#2563eb;" edge="1" parent="lane-bl" source="b1" target="b2"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e-b2-b3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#2563eb;" edge="1" parent="lane-bl" source="b2" target="b3"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e-b3-berr" value="否 (非法)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;strokeWidth=1.5;strokeColor=#dc2626;" edge="1" parent="lane-bl" source="b3" target="b-err"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e-b3-b4" value="是 (合法)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#059669;exitX=1;exitY=0.5;entryX=1;entryY=0.5;" edge="1" parent="lane-bl" source="b3" target="b4"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="318" y="304" /><mxPoint x="318" y="532" /></Array></mxGeometry></mxCell>
+        <mxCell id="e-b4-b5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#2563eb;" edge="1" parent="lane-bl" source="b4" target="b5"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e-b5-b6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#2563eb;" edge="1" parent="lane-bl" source="b5" target="b6"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="e-b6-c1" value="PC 跳至 APP" style="edgeStyle=orthogonalEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#059669;" edge="1" parent="1" source="b6" target="c1">
+          <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="752" y="827" /><mxPoint x="752" y="179" /></Array></mxGeometry>
+        </mxCell>
+
+        <mxCell id="e-c1-c2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#059669;" edge="1" parent="lane-app" source="c1" target="c2"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e-c2-c3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#059669;" edge="1" parent="lane-app" source="c2" target="c3"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e-c3-c4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#059669;" edge="1" parent="lane-app" source="c3" target="c4"><mxGeometry relative="1" as="geometry" /></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+
+  <diagram id="page-memory-map" name="2-F411内存与扇区对齐图">
+    <mxGraphModel dx="1280" dy="860" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <mxCell id="m-title" value="STM32F411CEUx 内部 Flash 扇区映射与分区方案对比 + SRAM / RTT 共享布局" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1e293b;strokeColor=#0f172a;fontColor=#ffffff;fontSize=15;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="60" y="20" width="1040" height="44" as="geometry" />
+        </mxCell>
+
+        <!-- Column Headers -->
+        <mxCell id="ch1" value="真实物理扇区（512 KB Flash）" style="text;html=1;fontSize=13;fontStyle=1;align=center;fillColor=#e2e8f0;strokeColor=#94a3b8;" vertex="1" parent="1">
+          <mxGeometry x="60" y="84" width="230" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="ch2" value="方案 A：教程对照（0x08019000）" style="text;html=1;fontSize=13;fontStyle=1;align=center;fillColor=#fef3c7;strokeColor=#d97706;" vertex="1" parent="1">
+          <mxGeometry x="310" y="84" width="230" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="ch3" value="方案 B：扇区对齐推荐（8-1）" style="text;html=1;fontSize=13;fontStyle=1;align=center;fillColor=#d1fae5;strokeColor=#059669;" vertex="1" parent="1">
+          <mxGeometry x="560" y="84" width="230" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="ch4" value="方案 C：8-2 OTA 双备份预留" style="text;html=1;fontSize=13;fontStyle=1;align=center;fillColor=#ede9fe;strokeColor=#7c3aed;" vertex="1" parent="1">
+          <mxGeometry x="810" y="84" width="290" height="32" as="geometry" />
+        </mxCell>
+
+        <!-- Physical Sectors -->
+        <mxCell id="s0" value="Sector 0 (16 KB)&#xa;0x08000000 ~ 0x08003FFF" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#64748b;fontSize=11;" vertex="1" parent="1"><mxGeometry x="60" y="124" width="230" height="44" as="geometry" /></mxCell>
+        <mxCell id="s1" value="Sector 1 (16 KB)&#xa;0x08004000 ~ 0x08007FFF" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#64748b;fontSize=11;" vertex="1" parent="1"><mxGeometry x="60" y="168" width="230" height="44" as="geometry" /></mxCell>
+        <mxCell id="s2" value="Sector 2 (16 KB)&#xa;0x08008000 ~ 0x0800BFFF" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#64748b;fontSize=11;" vertex="1" parent="1"><mxGeometry x="60" y="212" width="230" height="44" as="geometry" /></mxCell>
+        <mxCell id="s3" value="Sector 3 (16 KB)&#xa;0x0800C000 ~ 0x0800FFFF" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#64748b;fontSize=11;" vertex="1" parent="1"><mxGeometry x="60" y="256" width="230" height="44" as="geometry" /></mxCell>
+        <mxCell id="s4" value="Sector 4 (64 KB)&#xa;0x08010000 ~ 0x0801FFFF" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff7ed;strokeColor=#ea580c;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="60" y="300" width="230" height="84" as="geometry" /></mxCell>
+        <mxCell id="s5" value="Sector 5 (128 KB)&#xa;0x08020000 ~ 0x0803FFFF" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#64748b;fontSize=11;" vertex="1" parent="1"><mxGeometry x="60" y="384" width="230" height="90" as="geometry" /></mxCell>
+        <mxCell id="s6" value="Sector 6 (128 KB)&#xa;0x08040000 ~ 0x0805FFFF" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#64748b;fontSize=11;" vertex="1" parent="1"><mxGeometry x="60" y="474" width="230" height="90" as="geometry" /></mxCell>
+        <mxCell id="s7" value="Sector 7 (128 KB)&#xa;0x08060000 ~ 0x0807FFFF" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#64748b;fontSize=11;" vertex="1" parent="1"><mxGeometry x="60" y="564" width="230" height="90" as="geometry" /></mxCell>
+
+        <!-- Scheme A -->
+        <mxCell id="pa-bl" value="Bootloader (100 KB)&#xa;0x08000000 ~ 0x08018FFF&#xa;Size = 0x19000" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#bfdbfe;strokeColor=#2563eb;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="310" y="124" width="230" height="223" as="geometry" /></mxCell>
+        <mxCell id="pa-app" value="⚠ 非扇区边界 0x08019000&#xa;切在 Sector 4 中间！&#xa;&#xa;APP (412 KB)&#xa;0x08019000 ~ 0x0807FFFF&#xa;Size = 0x67000" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fde68a;strokeColor=#d97706;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="310" y="347" width="230" height="307" as="geometry" /></mxCell>
+
+        <!-- Scheme B -->
+        <mxCell id="pb-bl" value="Bootloader (32 KB)&#xa;0x08000000 ~ 0x08007FFF&#xa;Size = 0x08000 (S0~S1)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#bfdbfe;strokeColor=#2563eb;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="560" y="124" width="230" height="88" as="geometry" /></mxCell>
+        <mxCell id="pb-app" value="✓ 扇区边界对齐 0x08008000&#xa;&#xa;APP (480 KB)&#xa;0x08008000 ~ 0x0807FFFF&#xa;Size = 0x78000 (S2~S7)&#xa;&#xa;Erase Sectors 绝不误伤 BL" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#a7f3d0;strokeColor=#059669;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="560" y="212" width="230" height="442" as="geometry" /></mxCell>
+
+        <!-- Scheme C -->
+        <mxCell id="pc-bl" value="Bootloader (标准库精简 ~20KB)&#xa;0x08000000 ~ 0x0801FFFF (S0~S4)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#bfdbfe;strokeColor=#2563eb;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="810" y="124" width="290" height="260" as="geometry" /></mxCell>
+        <mxCell id="pc-cfg" value="保留 / 参数与升级标志区&#xa;0x08020000 ~ 0x0803FFFF (S5, 128 KB)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e2e8f0;strokeColor=#475569;fontSize=11;" vertex="1" parent="1"><mxGeometry x="810" y="384" width="290" height="90" as="geometry" /></mxCell>
+        <mxCell id="pc-run" value="App Run 运行区 (128 KB)&#xa;0x08040000 ~ 0x0805FFFF (S6)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#a7f3d0;strokeColor=#059669;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="810" y="474" width="290" height="90" as="geometry" /></mxCell>
+        <mxCell id="pc-bak" value="App Back 备份/下载区 (128 KB)&#xa;0x08060000 ~ 0x0807FFFF (S7)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ddd6fe;strokeColor=#7c3aed;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="810" y="564" width="290" height="90" as="geometry" /></mxCell>
+
+        <!-- Bottom SRAM + RTT Shared Diagram -->
+        <mxCell id="ram-box" value="SRAM 128 KB（0x20000000 ~ 0x2001FFFF）— MSP 合法区间与 RTT 跨跳转共享控制块" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#64748b;fontSize=12;fontStyle=1;verticalAlign=top;spacingTop=8;" vertex="1" parent="1">
+          <mxGeometry x="60" y="684" width="1040" height="106" as="geometry" />
+        </mxCell>
+        <mxCell id="ram-main" value="常规 SRAM（124 KB）  0x20000000 ~ 0x2001EFFF&#xa;data / bss / heap / stack（APP 首字 MSP 掩码 &amp; 0x2FFE0000 == 0x20000000）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="84" y="720" width="730" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="ram-rtt" value="RTT_SHARED (4 KB)&#xa;0x2001F000 ~ 0x2001FFFF&#xa;NOLOAD，BL 初始化，APP 复用" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fce7f3;strokeColor=#db2777;fontSize=11;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="826" y="720" width="250" height="54" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
