@@ -1,0 +1,44 @@
+# Keil 生成输出文件
+*.lst
+*.o
+*.d
+*.crf
+*.lnp
+*.axf
+*.htm
+*.build_log.htm
+*.dep
+*.iex
+*.i
+*_zi
+*.l2p
+*.fed
+*.map
+*.hex
+*.bin
+*.Bak
+*.scr
+
+# Keil 界面布局与本机配置
+*.uvguix.*
+*.uvproj.*
+
+# Keil 输出目录
+**/MDK-ARM/Listings/
+**/MDK-ARM/Objects/
+**/MDK-ARM/DebugConfig/
+**/MDK-ARM/RTE/
+**/MDK-ARM/02_LED/
+build_*.log
+!firmware/*.bin
+!firmware/*.mxxx
+
+# J-Link 临时文件
+JLinkLog.*
+JLinkSettings.ini
+*.dbgconf
+
+# 编辑器与系统文件
+.vscode/
+.DS_Store
+Thumbs.db
