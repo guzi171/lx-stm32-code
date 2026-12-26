@@ -29,7 +29,7 @@
 
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
-#define APP_FLASH_ADDR  (0x08019000UL)
+#define APP_FLASH_ADDR  (0x08020000UL)
 #define SRAM_BASE_ADDR  (0x20000000UL)
 #define SRAM_END_ADDR   (0x20020000UL) /* STM32F411CEUx: 128 KB SRAM (满递减栈顶允许正好等于 0x20020000) */
 

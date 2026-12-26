@@ -8,8 +8,9 @@
 #include <stdint.h>
 #include "main.h"
 
-/* 二选一：教程版 0x08019000；扇区对齐推荐版 0x08008000（需与 APP 的 IROM1 / VTOR 三处严格一致） */
-#define APP_FLASH_ADDR    (0x08019000UL)
+/* 扇区对齐方案（本项目采用）：BL 0x08000000 / 128KB，APP 0x08020000 / 384KB
+ * 需与 BL 的 APP_FLASH_ADDR、APP 的 IROM1 Start、APP 的 SCB->VTOR 三处严格一致 */
+#define APP_FLASH_ADDR    (0x08020000UL)
 
 /* TODO 1：定义一个无参数、无返回值的函数指针类型 pFunction */
 /* typedef ... pFunction; */

@@ -29,7 +29,7 @@
 
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
-#define APP_VECTOR_ADDR (0x08019000UL)
+#define APP_VECTOR_ADDR (0x08020000UL)
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
