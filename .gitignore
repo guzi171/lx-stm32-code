@@ -1,0 +1,24 @@
+# Keil MDK build outputs
+Objects/
+Listings/
+RTE/
+*.uvguix.*
+*.bak
+*.dep
+*.d
+*.o
+*.crf
+*.htm
+*.lnp
+*.map
+*.sct
+*.axf
+*.hex
+*.bin
+*.build_log.htm
+JLinkLog.txt
+JLinkSettings.ini
+DebugConfig/
+.vscode/
+__pycache__/
+*.pyc
