@@ -16,6 +16,7 @@ RTE/
 *.hex
 *.bin
 *.build_log.htm
+*.lst
 JLinkLog.txt
 JLinkSettings.ini
 DebugConfig/
