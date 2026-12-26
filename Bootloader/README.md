@@ -1,27 +1,24 @@
 # Bootloader 工程配置说明
 
-用 STM32CubeMX 在本目录下新建 `Bootloader` 工程（MCU：`STM32F411CEUx`），或直接从已有 `USART1` 工程复制一份改名。
+本工程位于 `Bootloader/bl_app/`（MCU：`STM32F411CEUx`，512 KB Flash / 128 KB SRAM），采用整扇区对齐分区方案（BL 128 KB + APP 384 KB）。
 
-## CubeMX 必配清单（80% 模板）
+## CubeMX 核心配置
 
-1. `RCC`：HSE / LSE 均选 `Crystal/Ceramic Resonator`，时钟树 HSE 25 MHz → PLL `100 MHz`
+1. `RCC`：HSI → PLL `100 MHz`
 2. `SYS`：`Debug = Serial Wire`（`SW`）
-3. `USART1`：`Asynchronous`，`115200-8-N-1`（`PA9` TX / `PA10` RX）
-4. `Project Manager`：
-   - Toolchain：`MDK-ARM V5`
-   - Code Generator：勾选 `Generate peripheral initialization as a pair of '.c/.h' files per peripheral`
+3. `USART1`：`Asynchronous`，`115200-8-N-1`（`PA9` TX / `PA10` RX），在 `usart.c` 重定向 `fputc`
+4. `GPIO`：`PC13` 蓝灯（低电平点亮），上电快闪 3 次提示进入 Bootloader，若无合法 APP 则慢闪告警
 
-## Keil 魔术棒必配清单
+## Keil 魔术棒配置（`Options for Target`）
 
 1. `Target`：
-   - **必须勾选 `Use MicroLIB`**（否则 `printf` 重定向无输出）
-   - `IROM1`：`Start = 0x08000000`，`Size = 0x19000`（教程版）或 `0x08000`（32 KB 对齐版）
+   - **必须勾选 `Use MicroLIB`**（否则 `printf` 重定向卡死或无输出）
+   - `IROM1`：`Start = 0x08000000`，`Size = 0x20000`（128 KB，覆盖 Sector 0 ~ 4）
+   - `IRAM1`：`Start = 0x20000000`，`Size = 0x20000`（128 KB）
 2. `Debug`：`J-LINK / J-TRACE Cortex` → Settings → `SW`、`Reset and Run`
-3. `Listing`（可选）：`Select Folder for Listings` 改到当前工程目录，双击工程名即可看 `.map`
 
-## 20% 核心代码练习
+## 核心跳转逻辑（`bl_app/Core/Src/main.c`）
 
-先自己盲写 `bootloader_jump_skeleton.c` 中的 5 个 `TODO`，理解透再搬进 `main.c` 的 `USER CODE` 区：
-
-- 记得先打印完 `bootloader running...`（或等 `UART_FLAG_TC` 发送完成），再调 `DisablePeripherals()` 和 `__disable_irq()`！
-- 如果 APP 用到了 FreeRTOS，跳转前**额外**关 `SysTick`（`CTRL/LOAD/VAL = 0`）并执行 `__set_CONTROL(0)` 切回 `MSP`。
+- 宏定义 `APP_FLASH_ADDR = 0x08020000UL`，校验 APP 初始 `MSP` 在 `[0x20000000, 0x20020000]` 内，且 `Reset_Handler` 为奇数并落在 `[0x08020000, 0x08080000)` 内。
+- 跳转前严格执行：等 `UART_FLAG_TC` 发完最后一字节 → `__disable_irq()` → 清 `SysTick` 与 `NVIC->ICER/ICPR` → `HAL_UART_DeInit` / `HAL_RCC_DeInit` → `__set_CONTROL(0)` + `__ISB()` → `__set_MSP(app_msp)` → 跳转 `Reset_Handler`。
+- `bootloader_jump_skeleton.c` 保留作 20% 核心代码盲写练习骨架。
