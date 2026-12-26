@@ -1,0 +1,217 @@
+<mxfile host="app.diagrams.net" modified="2026-12-26T02:10:00.000Z" agent="Antigravity" version="24.7.17" type="device">
+  <diagram id="page-ota-flow" name="1-Flash分区与OTA全流程">
+    <mxGraphModel dx="1680" dy="1040" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1620" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Title Banner -->
+        <mxCell id="title1" value="t08-02-ota：STM32F411 加密 OTA 升级全流程（Ymodem + AES-256-CBC）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#0f172a;fontColor=#ffffff;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=20;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="1540" height="52" as="geometry" />
+        </mxCell>
+
+        <!-- Top Strip: Flash 3-Zone Bar + Channel Isolation -->
+        <mxCell id="strip-bg" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#cbd5e1;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="40" y="90" width="1540" height="114" as="geometry" />
+        </mxCell>
+        <mxCell id="f-bl" value="&lt;b&gt;Bootloader（Sector 0~1）&lt;/b&gt;&lt;br&gt;0x08000000 · 32 KB&lt;br&gt;门卫 + Ymodem + AES + 跳转" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;fontColor=#1e3a8a;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="60" y="106" width="320" height="82" as="geometry" />
+        </mxCell>
+        <mxCell id="f-run" value="&lt;b&gt;APP Run 区（Sector 2~4）&lt;/b&gt;&lt;br&gt;0x08008000 · 96 KB&lt;br&gt;解密后的【明文】可运行程序" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d1fae5;strokeColor=#059669;fontColor=#065f46;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="400" y="106" width="340" height="82" as="geometry" />
+        </mxCell>
+        <mxCell id="f-back" value="&lt;b&gt;APP Back 区（Sector 5）&lt;/b&gt;&lt;br&gt;0x08020000 · 128 KB&lt;br&gt;串口收到的【.mxxx 密文包】" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontColor=#92400e;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="760" y="106" width="340" height="82" as="geometry" />
+        </mxCell>
+        <mxCell id="f-iso" value="&lt;b&gt;双通道物理隔离（防串口打架）&lt;/b&gt;&lt;br&gt;• USART1：专跑 Ymodem 二进制包&lt;br&gt;• J-Link RTT：专跑 EasyLogger 日志" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#4c1d95;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;align=left;spacingLeft=14;" vertex="1" parent="1">
+          <mxGeometry x="1130" y="106" width="430" height="82" as="geometry" />
+        </mxCell>
+
+        <!-- 3 Chronological Columns -->
+        <!-- Col 1: Boot & Trigger -->
+        <mxCell id="col1" value="阶段 1：上电与触发（main.c）" style="swimlane;startSize=38;rounded=1;fillColor=#eff6ff;strokeColor=#3b82f6;fontColor=#1e3a8a;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=15;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="230" width="460" height="730" as="geometry" />
+        </mxCell>
+
+        <mxCell id="c1-1" value="&lt;b&gt;1. 上电初始化&lt;/b&gt;&lt;br&gt;时钟 / SysTick(1ms) / 按键 PA0&lt;br&gt;LED 快闪 2 下 · USART1 · RTT 日志" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;fontColor=#0f172a;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;" vertex="1" parent="col1">
+          <mxGeometry x="40" y="64" width="380" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="c1-2" value="&lt;b&gt;2. 2 秒启动窗口判断&lt;/b&gt;&lt;br&gt;按住 PA0 或收到 'U' 或无合法 APP？" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontColor=#78350f;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;" vertex="1" parent="col1">
+          <mxGeometry x="30" y="200" width="400" height="120" as="geometry" />
+        </mxCell>
+
+        <mxCell id="c1-fast" value="&lt;b&gt;正常启动路径（否）&lt;/b&gt;&lt;br&gt;Run 区 APP 合法且无升级触发&lt;br&gt;→ 直接调用 JumpToApp() 启动" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d1fae5;strokeColor=#059669;fontColor=#065f46;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;" vertex="1" parent="col1">
+          <mxGeometry x="40" y="376" width="380" height="96" as="geometry" />
+        </mxCell>
+
+        <mxCell id="c1-ota" value="&lt;b&gt;进入 OTA 升级循环（是）&lt;/b&gt;&lt;br&gt;LED 常亮，调用 Ymodem_Receive()&lt;br&gt;周期发 'C' 请求上位机发送加密包" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#1d4ed8;fontColor=#1e3a8a;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;" vertex="1" parent="col1">
+          <mxGeometry x="40" y="540" width="380" height="96" as="geometry" />
+        </mxCell>
+
+        <!-- Col 2: Ymodem -> Back -->
+        <mxCell id="col2" value="阶段 2：收密文写 Back 区（ymodem.c + Flash.c）" style="swimlane;startSize=38;rounded=1;fillColor=#fffbeb;strokeColor=#f59e0b;fontColor=#92400e;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=15;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="560" y="230" width="480" height="730" as="geometry" />
+        </mxCell>
+
+        <mxCell id="c2-1" value="&lt;b&gt;3. 第 0 包：拿文件大小 &amp; 擦 Back 区&lt;/b&gt;&lt;br&gt;解析 size（兼容 ' ' 和 '\0'，校验 ≤ 128KB）&lt;br&gt;调 Flash_erase(Back, size) 擦扇区 → 回 ACK+'C'" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d97706;fontColor=#0f172a;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;" vertex="1" parent="col2">
+          <mxGeometry x="35" y="64" width="410" height="104" as="geometry" />
+        </mxCell>
+
+        <mxCell id="c2-2" value="&lt;b&gt;4. 收数据包：双重防错校验&lt;/b&gt;&lt;br&gt;辨包头 SOH(128B) / STX(1024B) / EOT&lt;br&gt;校验包号反码 + Cal_CRC16()，错则重传" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d97706;fontColor=#0f172a;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;" vertex="1" parent="col2">
+          <mxGeometry x="35" y="218" width="410" height="104" as="geometry" />
+        </mxCell>
+
+        <mxCell id="c2-3" value="&lt;b&gt;5. 密文落地 Back 区 + 逐字回读&lt;/b&gt;&lt;br&gt;Flash_Write()：解锁 → 清错误标志 → 写 4B → 上锁&lt;br&gt;每写 4B 立刻回读比对，不一致发双 CA 中止" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#b45309;fontColor=#78350f;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;" vertex="1" parent="col2">
+          <mxGeometry x="35" y="372" width="410" height="104" as="geometry" />
+        </mxCell>
+
+        <mxCell id="c2-4" value="&lt;b&gt;6. 传输结束&lt;/b&gt;&lt;br&gt;收齐 EOT + 空包 → 返回总字节数 fil_size&lt;br&gt;（若超时/失败：RTT 打告警，等待重传）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d97706;fontColor=#0f172a;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;" vertex="1" parent="col2">
+          <mxGeometry x="35" y="540" width="410" height="96" as="geometry" />
+        </mxCell>
+
+        <!-- Col 3: Decrypt -> Run -> Jump -->
+        <mxCell id="col3" value="阶段 3：解密写 Run &amp; 跳转（Boot_Manager.c）" style="swimlane;startSize=38;rounded=1;fillColor=#ecfdf5;strokeColor=#10b981;fontColor=#065f46;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=15;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1100" y="230" width="480" height="730" as="geometry" />
+        </mxCell>
+
+        <mxCell id="c3-1" value="&lt;b&gt;7. 解密准备 &amp; 读 16B 加密头&lt;/b&gt;&lt;br&gt;从 const 拷贝初始 IV/Key（防重试污染）&lt;br&gt;解第 0 块拿真实 AppSize，校验 ≤ 96KB" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#059669;fontColor=#0f172a;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;" vertex="1" parent="col3">
+          <mxGeometry x="35" y="64" width="410" height="104" as="geometry" />
+        </mxCell>
+
+        <mxCell id="c3-2" value="&lt;b&gt;8. 擦 Run 区 + 逐 16B 解密搬运&lt;/b&gt;&lt;br&gt;Back 读 16B → AES-256-CBC 解出明文&lt;br&gt;按 4B 写入 Run(0x08008000) 并逐字回读校验" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d1fae5;strokeColor=#047857;fontColor=#065f46;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;" vertex="1" parent="col3">
+          <mxGeometry x="35" y="218" width="410" height="104" as="geometry" />
+        </mxCell>
+
+        <mxCell id="c3-3" value="&lt;b&gt;9. IsValidApp() 向量表安检&lt;/b&gt;&lt;br&gt;查 MSP ∈ [0x20000000, 0x20020000]&lt;br&gt;查 Reset == 0x08xxxxxx 且最低位为 1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontColor=#78350f;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;" vertex="1" parent="col3">
+          <mxGeometry x="35" y="372" width="410" height="96" as="geometry" />
+        </mxCell>
+
+        <mxCell id="c3-4" value="&lt;b&gt;10. JumpToApp() 7 步干净交棒&lt;/b&gt;&lt;br&gt;等 TC → 关中断 → 关 SysTick → 清 NVIC&lt;br&gt;DeInit 外设/RCC → 设 VTOR → 切 MSP 跳转" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#1d4ed8;fontColor=#1e3a8a;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;" vertex="1" parent="col3">
+          <mxGeometry x="35" y="510" width="410" height="96" as="geometry" />
+        </mxCell>
+
+        <mxCell id="c3-5" value="&lt;b&gt;APP V2.0 启动成功！&lt;/b&gt;（VTOR = 0x08008000）&lt;br&gt;硬复位后无触发 → 直接持久化运行 V2.0" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#059669;strokeColor=#047857;fontColor=#ffffff;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;" vertex="1" parent="col3">
+          <mxGeometry x="35" y="636" width="410" height="70" as="geometry" />
+        </mxCell>
+
+        <!-- Internal Arrows -->
+        <mxCell id="a1-1" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#2563eb;strokeWidth=2;" edge="1" parent="col1" source="c1-1" target="c1-2"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a1-2" value="否" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#059669;strokeWidth=2;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=13;fontStyle=1;labelBackgroundColor=#eff6ff;" edge="1" parent="col1" source="c1-2" target="c1-fast"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a1-3" value="是（进 OTA）" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#d97706;strokeWidth=2;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=13;fontStyle=1;labelBackgroundColor=#eff6ff;exitX=0;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="col1" source="c1-2" target="c1-ota">
+          <mxGeometry x="-0.1" y="24" relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="18" y="260" />
+              <mxPoint x="18" y="588" />
+            </Array>
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="a2-1" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#d97706;strokeWidth=2;" edge="1" parent="col2" source="c2-1" target="c2-2"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a2-2" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#d97706;strokeWidth=2;" edge="1" parent="col2" source="c2-2" target="c2-3"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a2-3" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#d97706;strokeWidth=2;" edge="1" parent="col2" source="c2-3" target="c2-4"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="a3-1" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#059669;strokeWidth=2;" edge="1" parent="col3" source="c3-1" target="c3-2"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a3-2" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#059669;strokeWidth=2;" edge="1" parent="col3" source="c3-2" target="c3-3"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a3-3" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#059669;strokeWidth=2;" edge="1" parent="col3" source="c3-3" target="c3-4"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a3-4" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#047857;strokeWidth=2.5;" edge="1" parent="col3" source="c3-4" target="c3-5"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <!-- Cross-Column Arrows (ZERO crossings!) -->
+        <mxCell id="x-1-2" value="开始收包" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#1d4ed8;strokeWidth=2.5;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=13;fontStyle=1;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="c1-ota" target="c2-1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="530" y="818" />
+              <mxPoint x="530" y="346" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="x-2-3" value="收齐密文" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#ea580c;strokeWidth=2.5;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=13;fontStyle=1;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="c2-4" target="c3-1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1070" y="818" />
+              <mxPoint x="1070" y="346" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+
+  <diagram id="page-4-bugs" name="2-原版模板4个坑vs修复对照">
+    <mxGraphModel dx="1680" dy="1040" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1620" pageHeight="960" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Title Banner -->
+        <mxCell id="t2" value="t08-02-ota：相对课程原版模板修复的 4 个工程坑（面试高频加分项）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#0f172a;fontColor=#ffffff;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=20;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="1540" height="52" as="geometry" />
+        </mxCell>
+
+        <!-- Column Headers -->
+        <mxCell id="h1" value="❌ 原版模板写法（隐患）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fee2e2;strokeColor=#dc2626;fontColor=#991b1b;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=16;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="92" width="460" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="h2" value="💥 为什么会出事？（本质原因）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontColor=#92400e;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=16;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="560" y="92" width="480" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="h3" value="✅ 我们的修复方案（源码位置）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d1fae5;strokeColor=#059669;fontColor=#065f46;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=16;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1100" y="92" width="480" height="44" as="geometry" />
+        </mxCell>
+
+        <!-- Row 1 -->
+        <mxCell id="r1-1" value="&lt;b&gt;【坑 1】Ymodem 1 KB 局部数组爆栈&lt;/b&gt;&lt;br&gt;&lt;br&gt;函数内定义 1029 字节局部数组&lt;br&gt;uint8_t packet_data[1029];" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff5f5;strokeColor=#ef4444;fontColor=#0f172a;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;align=left;spacingLeft=16;" vertex="1" parent="1">
+          <mxGeometry x="40" y="160" width="460" height="156" as="geometry" />
+        </mxCell>
+        <mxCell id="r1-2" value="启动文件默认主栈 Stack_Size 只有 &lt;b&gt;1024 B&lt;/b&gt;！&lt;br&gt;&lt;br&gt;1029 B &gt; 1024 B，一进函数直接踩穿相邻 RAM，&lt;br&gt;立刻跑飞或触发 HardFault。" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#f59e0b;fontColor=#0f172a;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;align=left;spacingLeft=16;" vertex="1" parent="1">
+          <mxGeometry x="560" y="160" width="480" height="156" as="geometry" />
+        </mxCell>
+        <mxCell id="r1-3" value="&lt;b&gt;改 static 挪到静态 BSS 全局区（不占栈）&lt;/b&gt;&lt;br&gt;static uint8_t s_ymodem_rx_packet[1029];&lt;br&gt;&lt;br&gt;📍 源码：ymodem.c : L146" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ecfdf5;strokeColor=#10b981;fontColor=#065f46;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;align=left;spacingLeft=16;" vertex="1" parent="1">
+          <mxGeometry x="1100" y="160" width="480" height="156" as="geometry" />
+        </mxCell>
+        <mxCell id="e1a" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#dc2626;strokeWidth=2.5;" edge="1" parent="1" source="r1-1" target="r1-2"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e1b" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#059669;strokeWidth=2.5;" edge="1" parent="1" source="r1-2" target="r1-3"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <!-- Row 2 -->
+        <mxCell id="r2-1" value="&lt;b&gt;【坑 2】没验 CRC16 + 分隔符死板&lt;/b&gt;&lt;br&gt;&lt;br&gt;1. Receive_Packet() 只验包号反码，没算 CRC16&lt;br&gt;2. 解析文件大小只认空格 ' ' 结束" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff5f5;strokeColor=#ef4444;fontColor=#0f172a;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;align=left;spacingLeft=16;" vertex="1" parent="1">
+          <mxGeometry x="40" y="346" width="460" height="156" as="geometry" />
+        </mxCell>
+        <mxCell id="r2-2" value="1. 串口翻 1 个 bit 也照写进 Back 区，CBC 雪崩解密全废！&lt;br&gt;&lt;br&gt;2. 很多上位机文件大小后直接跟 '\0'，&lt;br&gt;只认空格会读越界导致 size 解析错误。" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#f59e0b;fontColor=#0f172a;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;align=left;spacingLeft=16;" vertex="1" parent="1">
+          <mxGeometry x="560" y="346" width="480" height="156" as="geometry" />
+        </mxCell>
+        <mxCell id="r2-3" value="&lt;b&gt;补 Cal_CRC16() 核验 + 兼容 ' ' 与 '\0'&lt;/b&gt;&lt;br&gt;CRC 不符返回 -1 触发重传；并校验 size ≤ 128KB。&lt;br&gt;&lt;br&gt;📍 源码：ymodem.c : L129-137, L196-207" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ecfdf5;strokeColor=#10b981;fontColor=#065f46;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;align=left;spacingLeft=16;" vertex="1" parent="1">
+          <mxGeometry x="1100" y="346" width="480" height="156" as="geometry" />
+        </mxCell>
+        <mxCell id="e2a" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#dc2626;strokeWidth=2.5;" edge="1" parent="1" source="r2-1" target="r2-2"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e2b" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#059669;strokeWidth=2.5;" edge="1" parent="1" source="r2-2" target="r2-3"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <!-- Row 3 -->
+        <mxCell id="r3-1" value="&lt;b&gt;【坑 3】Flash 擦除越界 + 错误标志未清&lt;/b&gt;&lt;br&gt;&lt;br&gt;1. 结束扇区直接用 addr + size（未减 1）&lt;br&gt;2. 擦除和写字前没清 Flash SR 错误标志" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff5f5;strokeColor=#ef4444;fontColor=#0f172a;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;align=left;spacingLeft=16;" vertex="1" parent="1">
+          <mxGeometry x="40" y="532" width="460" height="156" as="geometry" />
+        </mxCell>
+        <mxCell id="r3-2" value="1. 刚好占满 128KB 时，addr + size 会踩进下一个扇区，&lt;br&gt;把后面不该碰的数据整块误擦！&lt;br&gt;2. F4 只要残留过任意错误标志，后续写 Flash 全部失败。" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#f59e0b;fontColor=#0f172a;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;align=left;spacingLeft=16;" vertex="1" parent="1">
+          <mxGeometry x="560" y="532" width="480" height="156" as="geometry" />
+        </mxCell>
+        <mxCell id="r3-3" value="&lt;b&gt;改 addr + size - 1（且 i &lt; 12）+ 擦写前清全套标志&lt;/b&gt;&lt;br&gt;统一 FLASH_ClearFlag(EOP|OPERR|WRPERR|PGAERR...)&lt;br&gt;&lt;br&gt;📍 源码：Flash.c : L60-76, L112-125" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ecfdf5;strokeColor=#10b981;fontColor=#065f46;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;align=left;spacingLeft=16;" vertex="1" parent="1">
+          <mxGeometry x="1100" y="532" width="480" height="156" as="geometry" />
+        </mxCell>
+        <mxCell id="e3a" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#dc2626;strokeWidth=2.5;" edge="1" parent="1" source="r3-1" target="r3-2"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e3b" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#059669;strokeWidth=2.5;" edge="1" parent="1" source="r3-2" target="r3-3"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <!-- Row 4 -->
+        <mxCell id="r4-1" value="&lt;b&gt;【坑 4】CBC IV 污染 + 跳转清理不全&lt;/b&gt;&lt;br&gt;&lt;br&gt;1. 直接传全局 iv 数组进 AES CBC 解密&lt;br&gt;2. JumpToApp() 没关 SysTick / 没清 NVIC" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff5f5;strokeColor=#ef4444;fontColor=#0f172a;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;align=left;spacingLeft=16;" vertex="1" parent="1">
+          <mxGeometry x="40" y="718" width="460" height="170" as="geometry" />
+        </mxCell>
+        <mxCell id="r4-2" value="1. CBC 每解 1 块就地覆盖 iv，失败重试时初始 IV 已变脏！&lt;br&gt;&lt;br&gt;2. Bootloader 留下的 SysTick/串口中断挂起，&lt;br&gt;APP 一开全局中断就跳错向量表触发 HardFault。" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#f59e0b;fontColor=#0f172a;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;align=left;spacingLeft=16;" vertex="1" parent="1">
+          <mxGeometry x="560" y="718" width="480" height="170" as="geometry" />
+        </mxCell>
+        <mxCell id="r4-3" value="&lt;b&gt;每次从 const 拷贝 iv_buf + 7 步完整收尾跳转&lt;/b&gt;&lt;br&gt;等 TC → 关中断 → 关 SysTick → 清 NVIC → DeInit → VTOR → MSP&lt;br&gt;&lt;br&gt;📍 源码：Boot_Manager.c : L42-77, L107-108" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ecfdf5;strokeColor=#10b981;fontColor=#065f46;fontFamily=Schibsted Grotesk, Noto Sans SC;fontSize=14;align=left;spacingLeft=16;" vertex="1" parent="1">
+          <mxGeometry x="1100" y="718" width="480" height="170" as="geometry" />
+        </mxCell>
+        <mxCell id="e4a" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#dc2626;strokeWidth=2.5;" edge="1" parent="1" source="r4-1" target="r4-2"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e4b" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#059669;strokeWidth=2.5;" edge="1" parent="1" source="r4-2" target="r4-3"><mxGeometry relative="1" as="geometry" /></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

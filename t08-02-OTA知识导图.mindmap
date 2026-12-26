@@ -1,0 +1,217 @@
+{
+  "version": 1,
+  "root": {
+    "id": "root",
+    "text": "t08-02-ota：STM32F411 加密 OTA 升级框架（Ymodem + AES-256-CBC）",
+    "isExpanded": true,
+    "children": [
+      {
+        "id": "n-flash",
+        "text": "1. Flash 三区布局 & 物理隔离",
+        "isExpanded": true,
+        "children": [
+          {
+            "id": "n-flash-bl",
+            "text": "Bootloader：0x08000000（Sector 0~1，32 KB，实测 ~22.2 KB）",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "n-flash-run",
+            "text": "APP Run 区：0x08008000（Sector 2~4，96 KB，存解密后的明文 APP，VTOR=0x08008000）",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "n-flash-back",
+            "text": "APP Back 区：0x08020000（Sector 5，128 KB，存串口收到的 .mxxx 密文）",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "n-flash-iso",
+            "text": "双通道物理隔离：USART1 专跑 Ymodem 二进制包；J-Link RTT 专跑 EasyLogger 调试日志",
+            "isExpanded": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "n-files",
+        "text": "2. 四个核心文件流水线（谁干什么）",
+        "isExpanded": true,
+        "children": [
+          {
+            "id": "n-f-main",
+            "text": "main.c（门卫 + 总调度）",
+            "isExpanded": true,
+            "children": [
+              {
+                "id": "n-f-main-1",
+                "text": "上电 LED 快闪 2 下 → 2 秒窗口检测 PA0 按键 / 串口 'U' / Run 区合法性",
+                "isExpanded": true,
+                "children": []
+              },
+              {
+                "id": "n-f-main-2",
+                "text": "正常无触发且 APP 合法 → 直接 JumpToApp()；否则进 OTA 循环：收包 → 解密 → 跳转",
+                "isExpanded": true,
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "n-f-ymodem",
+            "text": "ymodem.c（收货员：串口 → Back 区）",
+            "isExpanded": true,
+            "children": [
+              {
+                "id": "n-f-ymodem-1",
+                "text": "Receive_Packet：辨包头(SOH 128B / STX 1024B / EOT / CA) → 验包号反码 → 验 CRC16",
+                "isExpanded": true,
+                "children": []
+              },
+              {
+                "id": "n-f-ymodem-2",
+                "text": "第 0 包解析文件名与大小(≤128KB) → 擦 Back 区 → 回 ACK + 'C'",
+                "isExpanded": true,
+                "children": []
+              },
+              {
+                "id": "n-f-ymodem-3",
+                "text": "数据包按 4B 写 Back 区并逐字回读校验，全收完返回 fil_size",
+                "isExpanded": true,
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "n-f-flash",
+            "text": "Flash.c（仓库管理员：按扇区擦 + 按字写）",
+            "isExpanded": true,
+            "children": [
+              {
+                "id": "n-f-flash-1",
+                "text": "Flash_erase(addr, size)：算起止扇区(addr + size - 1) → 逐扇区解锁/清标志/擦除/上锁",
+                "isExpanded": true,
+                "children": []
+              },
+              {
+                "id": "n-f-flash-2",
+                "text": "Flash_Write(addr, word)：解锁 → 清全部错误标志 → FLASH_ProgramWord → 上锁",
+                "isExpanded": true,
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "n-f-bm",
+            "text": "Boot_Manager.c（验货 + 解密 + 交棒）",
+            "isExpanded": true,
+            "children": [
+              {
+                "id": "n-f-bm-1",
+                "text": "BackToApp：拷贝 const IV/Key → 解 16B 头拿 AppSize → 擦 Run → 16B 逐块 CBC 解密写 Run + 回读校验",
+                "isExpanded": true,
+                "children": []
+              },
+              {
+                "id": "n-f-bm-2",
+                "text": "IsValidApp：查 MSP 在 [0x20000000, 0x20020000] 且 Reset 在 0x08xxxxxx 且最低位=1",
+                "isExpanded": true,
+                "children": []
+              },
+              {
+                "id": "n-f-bm-3",
+                "text": "JumpToApp：等 TC → 关中断 → 关 SysTick → 清 NVIC → DeInit 外设/RCC → 设 VTOR+DSB/ISB → 切 MSP 跳转",
+                "isExpanded": true,
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "n-bugs",
+        "text": "3. 相对原版修掉的 4 个工程坑（面试加分项）",
+        "isExpanded": true,
+        "children": [
+          {
+            "id": "n-bug-1",
+            "text": "坑 1（栈溢出）：ymodem.c 1029B 局部数组撑爆 1KB 默认主栈 → 改 static 移入 BSS",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "n-bug-2",
+            "text": "坑 2（缺校验/兼容差）：Receive_Packet 未验 CRC16 且只认空格 → 补 Cal_CRC16 并兼容 ' ' 与 '\\0'",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "n-bug-3",
+            "text": "坑 3（擦写越界/标志阻塞）：addr+size 错擦下一扇区 + SR 残标阻塞写 → 改 addr+size-1、i<12 并清全套标志",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "n-bug-4",
+            "text": "坑 4（IV 污染/跳转脏现场）：CBC 就地改写 IV 导致重试失败 + 跳转未清 SysTick/NVIC → 每次从 const 拷贝 IV + 7 步收尾",
+            "isExpanded": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "n-verify",
+        "text": "4. 真机实测证据（WeAct F411 + J-Link）",
+        "isExpanded": true,
+        "children": [
+          {
+            "id": "n-v-1",
+            "text": "出厂态：V1.0-Factory 上电 2 秒后自动从 Run 区启动",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "n-v-2",
+            "text": "升级态：复位发 'U' → 1.11s 零重试发完 5,648 B 加密包 → 自动解密跳转 V2.0-OTA-AES256",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "n-v-3",
+            "text": "硬件回读：J-Link 读 Back 密文 & Run 明文 SHA-256 100% 逐字节吻合，硬复位持久化有效",
+            "isExpanded": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "n-qa",
+        "text": "5. 面试 3 问速记",
+        "isExpanded": true,
+        "children": [
+          {
+            "id": "n-qa-1",
+            "text": "Q1：为什么日志不能和 Ymodem 共用 USART1？→ 文本日志会混进二进制协议帧触发 CRC/包号错误；用 J-Link RTT 隔离",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "n-qa-2",
+            "text": "Q2：为什么擦 Flash 结束地址要减 1？→ 避免刚好占满扇区时 addr+size 踩进下一个扇区首地址导致误擦",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "n-qa-3",
+            "text": "Q3：为什么 AES-CBC 每次解密前要拷贝初始 IV？→ CBC 每解 1 块会就地覆盖 IV 为密文，直接用全局数组会导致失败重试时初始 IV 变脏",
+            "isExpanded": true,
+            "children": []
+          }
+        ]
+      }
+    ]
+  }
+}

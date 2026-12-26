@@ -60,8 +60,8 @@ void elog_port_deinit(void) {
  */
 void elog_port_output(const char *log, size_t size) {
     
-    /* add your code here */
-    SEGGER_RTT_printf(0,log,size);
+    /* 使用按长度写入接口，避免 EasyLogger 复用的静态缓冲未补 '\0' 导致串行打印旧日志残影 */
+    SEGGER_RTT_Write(0, log, size);
 }
 
 /**
