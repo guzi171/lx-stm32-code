@@ -420,11 +420,11 @@ function buildSimFrames() {
   const appRst = b.empty ? '0xFFFFFFFF' : '0x080191E5';
   const frames = [
     {
-      title: '上电复位 & BootROM',
-      code: 'BOOT0 = 0 → 读 0x08000000 (BL MSP) & 0x08000004 (BL Reset)',
+      title: '上电复位 & BOOT 引脚地址映射',
+      code: 'BOOT0 = 0 → 硬件映射主 Flash(0x08000000) 到 0x00000000，读 BL MSP & Reset',
       regs: { PC: '0x080001D1', MSP: '0x20001400', VTOR: '0x08000000', CONTROL: '0 (MSP)', PRIMASK: '0 (开中断)', SysTick: 'OFF' },
-      log: [{ c: 'dim-line', t: '[HW] BootROM 检测 BOOT0=0，跳转内部 Flash 0x08000000' }],
-      explain: 'MCU 上电硬件固定只认识 0x08000000；这就是为什么只烧 APP 到偏移地址无法自己启动。',
+      log: [{ c: 'dim-line', t: '[HW] BOOT0=0：硬件将主 Flash(0x08000000) 映射到 0x00000000 直接执行用户程序' }],
+      explain: '复位后由 BOOT0/BOOT1 引脚决定 0x00000000 映射到主 Flash、系统存储器或 SRAM；仅选系统存储器时才执行 ST 固化系统 Bootloader，选主 Flash 时直接执行 0x08000000 处的用户代码。',
       err: false
     },
     {
@@ -701,9 +701,9 @@ renderMask();
 // ---------- Tab 4: Interactive Mindmap ----------
 const mmData = [
   { color: '#2563eb', title: '1. 启动流程与核心概念', items: [
-    'BootROM 是芯片固化硬件逻辑，上电必跑，读 BOOT 引脚选启动源',
-    'BOOT0=0 从内部 Flash (0x08000000) 启动；BOOT0=1 进厂商 ISP/DFU',
-    '烧录三方式：ICP (SWD/JTAG) / ISP (BootROM) / IAP (用户 Bootloader)',
+    'BOOT0/BOOT1 硬件引脚决定 0x00000000 的启动地址映射（非软件程序判断）',
+    'BOOT0=0 直接执行主 Flash (0x08000000) 用户代码；仅选系统存储器时才执行 ST 固化系统 Bootloader',
+    '烧录三方式：ICP (SWD/JTAG) / ISP (系统存储器 ST 系统 Bootloader) / IAP (用户 Bootloader)',
     '为什么用标准库写 BL：体积小（~20KB），把更多 Flash 留给 APP'
   ]},
   { color: '#059669', title: '2. STM32F411CEUx 内存与扇区', items: [
