@@ -7,17 +7,23 @@
 
 uint8_t IsValidApp(void)
 {
-    uint32_t app_msp = *(__IO uint32_t *)ApplicationAddress;
-    uint32_t app_reset = *(__IO uint32_t *)(ApplicationAddress + 4U);
+    uint32_t app_msp    = *(__IO uint32_t *)ApplicationAddress;
+    uint32_t app_reset  = *(__IO uint32_t *)(ApplicationAddress + 4U);
+    uint32_t reset_addr = app_reset & ~1UL; /* 去掉 Thumb 状态位 */
 
-    if ((app_msp < 0x20000000UL) || (app_msp > 0x20020000UL))
+    /* 1. 初始 MSP 须落在 128KB SRAM 合法区间，且按 AAPCS 要求 8 字节对齐 */
+    if ((app_msp <= 0x20000000UL) || (app_msp > 0x20020000UL) || ((app_msp & 0x7UL) != 0U))
     {
         return 0;
     }
-    if (((app_reset & 0xFF000000UL) != 0x08000000UL) || ((app_reset & 0x1UL) == 0U))
+    /* 2. 复位入口必须为 Thumb 指令（最低位=1），且落在 Run 分区 [0x08008000, 0x0801FFFF] */
+    if (((app_reset & 0x1UL) == 0U) ||
+        (reset_addr < ApplicationAddress) ||
+        (reset_addr > (ApplicationAddress + APP_RUN_MAX_SIZE - 2U)))
     {
         return 0;
     }
+    /* 注：向量检查仅作基本筛查，完整镜像防残缺仍需 CRC32/哈希校验 */
     return 1;
 }
 
