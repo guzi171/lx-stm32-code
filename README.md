@@ -1,34 +1,8 @@
-# STM32 课程代码仓库
+# t09-03-ozone
 
-本仓库按课程阶段和作业拆分分支。`master` 用于维护仓库说明与分支总览；各作业工程保存在对应的作业分支中。
+第九阶段第三节：SEGGER Ozone 调试 WeAct STM32F411CEUx（FreeRTOS）实时变量观察与 HardFault 现场快照捕获。
 
-## 分支命名规则
-
-作业分支统一使用以下格式：
-
-```text
-t阶段号-分支序号-英文主题
-```
-
-例如：`t01-01-led_initial`
-
-| 字段 | 含义 | 示例 |
-| --- | --- | --- |
-| `t01` | 第 1 个课程阶段 | `t01` |
-| `01` | 该阶段的第 1 个作业 | `01` |
-| `led_initial` | 作业主题，使用小写英文和下划线 | 裸机 LED |
-
-## 分支简述
-
-| 分支 | 内容 |
-| --- | --- |
-| `master` | 仓库主分支，维护分支说明和课程作业总览。 |
-| `t01-01-led_initial` | 第 1 阶段第 1 个作业：STM32 裸机 LED 点亮。 |
-| `t02-01-project_template_en` | 第 2 阶段第 1 个作业：英文版 STM32 工程模板。 |
-| `t02-02-project_template_cn` | 第 2 阶段第 2 个作业：中文版 STM32 工程模板。 |
-| `t03-01-freertos_printf` | 第 3 阶段第 1 个作业：FreeRTOS 环境下的 `printf` 输出。 |
-
-## 使用说明
-
-- 查看某个作业前，先切换到对应分支，例如：`git switch t01-01-led_initial`。
-- 每个作业分支只保存该作业相关的源码、工程配置和说明文档。
+- `ozone_demo/`：STM32F411CEUx（100 MHz，FreeRTOS）演示工程，在 `StartDefaultTask` 中开启 `SCB->CCR.DIV_0_TRP` 除零陷阱，每 200 ms 更新实时观察变量 `g_ozone_counter` / `g_ozone_wave`，计数满 15 次后调用 `ozone_fault_level1() → ozone_fault_level2()` 触发除零 `HardFault`。
+- `t09-03-ozone.jdebug`：Ozone 工程脚本（`STM32F411CE`、`SWD 4 MHz`、`Cortex-M4F.svd`、`FreeRTOSPlugin_Cortex-M.js`、Watch 观察变量与 `HardFault_Handler` 断点）。
+- `snapshots/t09-03-hardfault.jsnap`：Ozone V3.52b 真机捕获的完整 HardFault 调试快照（`141,105 B`，含 CPU/SCB 寄存器、目标内存、Watch 表达式、断点与控制台状态）。
+- `docs/`：Ozone 自动弹出的 `Cortex-M HardFault Exception` 诊断实拍图（`HFSR=0x40000000 FORCED=1`、`UFSR=0x02000000 DIVBYZERO=1`、`PC=0x080020DA`）与主界全景实拍图（`Call Stack`、`FreeRTOS` 任务列表、`Watched Data`）。

@@ -1,0 +1,27 @@
+/*********************************************************************
+* T09-03 Ozone 调试与 HardFault 现场快照工程配置
+* 目标板: WeAct STM32F411CEUx (J-Link SWD 4 MHz)
+*********************************************************************/
+
+void OnProjectLoad (void) {
+  Project.SetDevice ("STM32F411CE");
+  Project.SetHostIF ("USB", "");
+  Project.SetTargetIF ("SWD");
+  Project.SetTIFSpeed ("4 MHz");
+  Project.AddSvdFile ("$(InstallDir)/Config/CPU/Cortex-M4F.svd");
+  File.Open ("$(ProjectDir)/ozone_demo/MDK-ARM/FreeRTOS_Helloworld/FreeRTOS_Helloworld.axf");
+  Project.SetOSPlugin ("FreeRTOSPlugin_Cortex-M.js");
+}
+
+void OnStartupComplete (void) {
+  Watch.Add ("g_ozone_counter");
+  Watch.Add ("g_ozone_wave");
+  Watch.Add ("g_fault_trigger");
+  Watch.Add ("g_fault_dividend");
+  Watch.Add ("g_fault_divisor");
+  Window.Show ("Call Stack");
+  Window.Show ("Registers");
+  Window.Show ("Watched Data 1");
+  Window.Show ("FreeRTOS");
+  Break.SetOnSrc ("HardFault_Handler");
+}
