@@ -1,0 +1,56 @@
+{
+  "id": "root",
+  "text": "T10-03 MPU6050 驱动与中断优化 (10-8~10-11)",
+  "children": [
+    {
+      "id": "c1",
+      "text": "硬件 IIC + DMA + 回调注册解耦",
+      "children": [
+        {
+          "id": "c1a",
+          "text": "INT 引脚中断 -> 触发 I2C2 DMA 连续读 14B (Acc6+Temp2+Gyro6)"
+        },
+        {
+          "id": "c1b",
+          "text": "register_callback() 反向注册，隐藏 Driver 内部结构体"
+        },
+        {
+          "id": "c1c",
+          "text": "circular_buffer 14B 环形槽位防 DMA 覆写（已修 NULL/size=0 隐患）"
+        }
+      ]
+    },
+    {
+      "id": "c2",
+      "text": "中断上下半部与丢中断根因",
+      "children": [
+        {
+          "id": "c2a",
+          "text": "上半部极简：去局部变量、禁 printf/浮点、选最快通知机制"
+        },
+        {
+          "id": "c2b",
+          "text": "下半部 unpack_task：14B 大端补码拼装与量程换算"
+        }
+      ]
+    },
+    {
+      "id": "c3",
+      "text": "WeAct F411 真机 DWT 实测 (100 MHz)",
+      "children": [
+        {
+          "id": "c3a",
+          "text": "EXTI->SWIER 中断进入延迟：35~38 cyc (0.35~0.38 us)"
+        },
+        {
+          "id": "c3b",
+          "text": "GlobalFlag 0.18us < TaskNotify 1.37us < BinarySem 1.86us < Queue14B 3.31us"
+        },
+        {
+          "id": "c3c",
+          "text": "Keil 0 Error/0 Warning + SWUT 5/5 PASS（无实物传感器，I2C2 NACK 跳过采样）"
+        }
+      ]
+    }
+  ]
+}

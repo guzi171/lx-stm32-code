@@ -1,0 +1,16 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="T10-03 MPU6050 IRQ &amp; Bridge" id="t10-03">
+    <mxGraphModel dx="1200" dy="700" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1280" pageHeight="720" background="#FFFFFF">
+      <root>
+        <mxCell id="0"/><mxCell id="1" parent="0"/>
+        <mxCell id="i1" value="中断上半部 (ISR)&#xa;PB5 INT -> EXTI9_5_IRQHandler&#xa;启动 I2C2 + DMA1_Stream2 读 14B&#xa;DMA 完成 -> 写 RingBuf + 极速通知" style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=16;fillColor=#EFF6FF;strokeColor=#93C5FD;fontFamily=Noto Sans SC;fontSize=15;fontColor=#1E3A8A;" vertex="1" parent="1"><mxGeometry x="40" y="90" width="340" height="150" as="geometry"/></mxCell>
+        <mxCell id="d1" value="Driver 层 (bsp_mpuxxx_driver)&#xa;reg.h / reg_bit.h 寄存器分离&#xa;register_callback 反向注册解耦&#xa;circular_buffer 14B 槽位防护" style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=16;fillColor=#F5F3FF;strokeColor=#C4B5FD;fontFamily=Noto Sans SC;fontSize=15;fontColor=#5B21B6;" vertex="1" parent="1"><mxGeometry x="450" y="90" width="350" height="150" as="geometry"/></mxCell>
+        <mxCell id="u1" value="Handler + Unpack 下半部线程&#xa;线程上下文解包 14B 大端补码&#xa;Acc/16384 · Gyro/131 · Temp/340+36.53&#xa;重计算全离 ISR，保证零丢中断" style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=16;fillColor=#ECFDF5;strokeColor=#6EE7B7;fontFamily=Noto Sans SC;fontSize=15;fontColor=#065F46;" vertex="1" parent="1"><mxGeometry x="870" y="90" width="350" height="150" as="geometry"/></mxCell>
+        <mxCell id="b1" value="STM32F411CEUx @ 100 MHz 真机 EXTI-&gt;SWIER + DWT 实测 (100 次均值)&#xa;• 中断进入延迟 Entry：35~38 cyc (0.35~0.38 us)&#xa;• GlobalFlag: 18 cyc (0.18 us) &lt; TaskNotify: 137 cyc (1.37 us) &lt; BinarySem: 186 cyc (1.86 us) &lt; Queue14B: 331 cyc (3.31 us)" style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=16;fillColor=#FFFBEB;strokeColor=#FCD34D;fontFamily=Noto Sans SC;fontSize=15;fontColor=#92400E;" vertex="1" parent="1"><mxGeometry x="40" y="330" width="1180" height="135" as="geometry"/></mxCell>
+        <mxCell id="e1" value="回调解耦" style="endArrow=block;strokeColor=#2563EB;strokeWidth=2.5;fontFamily=Noto Sans SC;fontSize=14;" edge="1" parent="1" source="i1" target="d1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e2" value="异步唤醒" style="endArrow=block;strokeColor=#7C3AED;strokeWidth=2.5;fontFamily=Noto Sans SC;fontSize=14;" edge="1" parent="1" source="d1" target="u1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e3" value="DWT实测" style="endArrow=block;strokeColor=#D97706;strokeWidth=2.5;fontFamily=Noto Sans SC;fontSize=14;" edge="1" parent="1" source="i1" target="b1"><mxGeometry relative="1" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
