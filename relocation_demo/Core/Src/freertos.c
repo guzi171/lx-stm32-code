@@ -114,6 +114,7 @@ extern unsigned int Image$$RW_IRAM1$$RW$$Base;
 extern unsigned int Image$$RW_IRAM1$$RW$$Limit;
 extern unsigned int Image$$RW_IRAM1$$ZI$$Base;
 extern unsigned int Image$$RW_IRAM1$$ZI$$Limit;
+extern unsigned int Stack_Mem;
 
 /* RW 段（已初始化，初值存于 Flash，运行时须搬运到 SRAM） */
 volatile uint32_t g_reloc_rw_word = 0x12345678U;
@@ -154,17 +155,17 @@ void my_relocate(void)
   uint8_t *zi_exec_base  = (uint8_t *)&Image$$RW_IRAM1$$ZI$$Base;
   uint8_t *zi_exec_limit = (uint8_t *)&Image$$RW_IRAM1$$ZI$$Limit;
 
-  /* 读取当前 SP，清零时严禁触碰当前正在使用的栈帧及以上区域 */
-  uint32_t cur_sp = __current_sp();
+  /* 直接读取启动文件导出的 Stack_Mem（主栈底），无论优化等级与是否内联都严禁清零 STACK 区间 */
+  uint32_t stack_base = (uint32_t)&Stack_Mem;
   uint32_t zi_end = (uint32_t)zi_exec_limit;
 
   /* 1. 搬运 RW 段（按字节，杜绝参考代码中 uint32_t* + byte_size 越界 4 倍的 Bug） */
   my_memory_copy_bytes(rw_load_base, rw_exec_base, (uint32_t)(rw_exec_limit - rw_exec_base));
 
-  /* 2. 清零 ZI/BSS 段（若 STACK 落入 ZI 区间内，停在当前 SP 下方留安全余量，避免清掉自己的返回地址） */
-  if ((uint32_t)zi_exec_base < cur_sp && zi_end >= cur_sp)
+  /* 2. 清零 ZI/BSS 段（若 STACK 落入 ZI 区间内，停在 Stack_Mem 之前，绝不触碰栈空间） */
+  if ((uint32_t)zi_exec_base < stack_base && zi_end > stack_base)
   {
-    zi_end = (cur_sp - 32U) & ~0x7UL;
+    zi_end = stack_base;
   }
   if (zi_end > (uint32_t)zi_exec_base)
   {

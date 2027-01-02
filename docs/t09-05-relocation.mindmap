@@ -44,7 +44,7 @@
         },
         {
           "id": "c3b",
-          "text": "STACK 在 ZI$$Limit 末尾 -> 停在 (cur_sp - 32) & ~7"
+          "text": "STACK 在 ZI$$Limit 末尾 -> 导出 Stack_Mem 停在其前 (哨兵验证未动)"
         }
       ]
     },
