@@ -1,0 +1,70 @@
+{
+  "id": "root",
+  "text": "T09-05 自行实现重定位",
+  "children": [
+    {
+      "id": "c1",
+      "text": "Load View vs Execution View",
+      "children": [
+        {
+          "id": "c1a",
+          "text": "RO 段原地 XIP，Load = Exec"
+        },
+        {
+          "id": "c1b",
+          "text": "RW 初值存 Flash (0x08003CDC)，运行搬至 SRAM (0x20000000)"
+        },
+        {
+          "id": "c1c",
+          "text": "ZI 在 Flash 占 0 B，上电 SRAM 清零"
+        }
+      ]
+    },
+    {
+      "id": "c2",
+      "text": "ARMCC __main 与反汇编",
+      "children": [
+        {
+          "id": "c2a",
+          "text": "__main -> __scatterload (遍历 Region$$Table)"
+        },
+        {
+          "id": "c2b",
+          "text": "__scatterload_copy (搬 RW) + __scatterload_zeroinit (清 ZI)"
+        }
+      ]
+    },
+    {
+      "id": "c3",
+      "text": "两个致命避坑",
+      "children": [
+        {
+          "id": "c3a",
+          "text": "参考代码 uint32_t* + byte_size 越界 4 倍 -> 改 uint8_t*"
+        },
+        {
+          "id": "c3b",
+          "text": "STACK 在 ZI$$Limit 末尾 -> 停在 (cur_sp - 32) & ~7"
+        }
+      ]
+    },
+    {
+      "id": "c4",
+      "text": "实验 A/B/C 与边界",
+      "children": [
+        {
+          "id": "c4a",
+          "text": "实验 B 脏值残留 DEADBEEF / A5A5A5A5"
+        },
+        {
+          "id": "c4b",
+          "text": "实验 C 手写 my_relocate() 精准复原并启动 FreeRTOS"
+        },
+        {
+          "id": "c4c",
+          "text": "若用 C 库 malloc/C++ 构造/压缩 RW，仍需 __rt_lib_init"
+        }
+      ]
+    }
+  ]
+}
