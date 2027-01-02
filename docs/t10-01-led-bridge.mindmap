@@ -1,52 +1,81 @@
 {
-  "id": "root",
-  "text": "T10-01 LED 桥接模式与高阶驱动抽象",
-  "children": [
-    {
-      "id": "c1",
-      "text": "核心思想：桥接模式 + 依赖倒置",
-      "children": [
-        {
-          "id": "c1a",
-          "text": "Abstraction (Handler) 管理多实例与异步事件队列"
-        },
-        {
-          "id": "c1b",
-          "text": "Implementor (Driver) 抽象硬件开关/时基/延时函数指针"
-        },
-        {
-          "id": "c1c",
-          "text": "System Adaption 唯一胶水层，注入 STM32 HAL 与 FreeRTOS"
-        }
-      ]
-    },
-    {
-      "id": "c2",
-      "text": "飞秒启动与对象聚合 (.sct)",
-      "children": [
-        {
-          "id": "c2a",
-          "text": "__attribute__((used, section(\"bsp_target\")))"
-        },
-        {
-          "id": "c2b",
-          "text": "ER_IRAM2 (0x20019000): handler_1 / led1 / led2 固定布局"
-        }
-      ]
-    },
-    {
-      "id": "c3",
-      "text": "WeAct F411 真机实测与 5 处修 Bug",
-      "children": [
-        {
-          "id": "c3a",
-          "text": "修 handler_led_control 漏赋 .index、DEBUG 宏包裹 return、线程早于队列竞态"
-        },
-        {
-          "id": "c3b",
-          "text": "APP 投递双 LED 事件 4 ms 非阻塞返回，PC13 实测 1:1 (153ms) / LED_2 1:2 (103/203ms)"
-        }
-      ]
-    }
-  ]
+  "version": 1,
+  "root": {
+    "id": "root",
+    "text": "T10-01 LED 桥接模式与高阶驱动抽象",
+    "isExpanded": true,
+    "children": [
+      {
+        "id": "c1",
+        "text": "四层桥接架构",
+        "isExpanded": true,
+        "children": [
+          {
+            "id": "c1a",
+            "text": "APP 层：只调 pf_led_register / pf_led_countroler，4ms 异步返回",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "c1b",
+            "text": "Handler 层：10 槽实例数组 + 临界区 + 异步队列 + 消费线程",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "c1c",
+            "text": "Driver 层：属性 + is_inited 守卫 + 3 组抽象函数指针",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "c1d",
+            "text": "System Adaption：注入 STM32 PC13 与 FreeRTOS 原语",
+            "isExpanded": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "c2",
+        "text": "对象聚合 (.sct ER_IRAM2)",
+        "isExpanded": true,
+        "children": [
+          {
+            "id": "c2a",
+            "text": "__attribute__((used, section(\"bsp_target\")))",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "c2b",
+            "text": "handler_1=0x20019000 / led1=0x20019054 / led2=0x20019074",
+            "isExpanded": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "c3",
+        "text": "审阅修 5 Bug & 真机验证",
+        "isExpanded": true,
+        "children": [
+          {
+            "id": "c3a",
+            "text": "修漏.index / DEBUG包return / 线程早于队列 / 队列与临界区返错 / 硬编码osDelay",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "c3b",
+            "text": "Keil 0E/0W，PC13 1:1(153ms) & LED_2 1:2(103/203ms) 真机通过",
+            "isExpanded": true,
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  "layout": "right",
+  "theme": "classic"
 }
