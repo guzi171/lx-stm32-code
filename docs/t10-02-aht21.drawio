@@ -1,0 +1,17 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="T10-02 AHT21 Bridge &amp; SWUT" id="t10-02">
+    <mxGraphModel dx="1200" dy="700" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1280" pageHeight="720" background="#FFFFFF">
+      <root>
+        <mxCell id="0"/><mxCell id="1" parent="0"/>
+        <mxCell id="a1" value="APP / SWUT 测试层&#xa;投递 aht21_event_t (max_age_ms + cb)&#xa;异步等待回调，绝不阻塞 80ms" style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=16;fillColor=#EFF6FF;strokeColor=#93C5FD;fontFamily=Noto Sans SC;fontSize=15;fontColor=#1E3A8A;" vertex="1" parent="1"><mxGeometry x="40" y="90" width="320" height="145" as="geometry"/></mxCell>
+        <mxCell id="h1" value="Handler 层 (bsp_aht21_handler)&#xa;新鲜度缓存：(now-last) &lt;= max_age_ms&#xa;命中直接回调；过期则调 Driver 实采&#xa;二级指针创建队列 (&amp;p_event_queue)" style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=16;fillColor=#F5F3FF;strokeColor=#C4B5FD;fontFamily=Noto Sans SC;fontSize=15;fontColor=#5B21B6;" vertex="1" parent="1"><mxGeometry x="440" y="90" width="360" height="145" as="geometry"/></mxCell>
+        <mxCell id="d1" value="Driver 层 (bsp_aht21_driver)&#xa;6项防御 + 0x18校准 + 0x80忙等&#xa;7B读取 + CRC-8(0x31)校验&#xa;防负温下溢 20bit 浮点解算" style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=16;fillColor=#ECFDF5;strokeColor=#6EE7B7;fontFamily=Noto Sans SC;fontSize=15;fontColor=#065F46;" vertex="1" parent="1"><mxGeometry x="880" y="90" width="340" height="145" as="geometry"/></mxCell>
+        <mxCell id="s1" value="双后端可插拔验证（桥接模式核心收益）&#xa;• 目标板后端 (aht21_adaption.c)：STM32F411 PB13/PB14 模拟 IIC + DWT + FreeRTOS，Keil 0 Error / 0 Warning&#xa;• 宿主机后端 (tests/swut_aht21)：Mock IIC + Mock OS，gcc -Wall -Wextra -Werror 12/12 PASS" style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=16;fillColor=#FFFBEB;strokeColor=#FCD34D;fontFamily=Noto Sans SC;fontSize=15;fontColor=#92400E;" vertex="1" parent="1"><mxGeometry x="40" y="330" width="1180" height="135" as="geometry"/></mxCell>
+        <mxCell id="e1" value="异步请求" style="endArrow=block;strokeColor=#2563EB;strokeWidth=2.5;fontFamily=Noto Sans SC;fontSize=14;" edge="1" parent="1" source="a1" target="h1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e2" value="过期实采" style="endArrow=block;strokeColor=#7C3AED;strokeWidth=2.5;fontFamily=Noto Sans SC;fontSize=14;" edge="1" parent="1" source="h1" target="d1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e3" value="注入队列/时基" style="endArrow=block;strokeColor=#D97706;strokeWidth=2.5;fontFamily=Noto Sans SC;fontSize=14;" edge="1" parent="1" source="s1" target="h1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e4" value="注入IIC/Yield" style="endArrow=block;strokeColor=#059669;strokeWidth=2.5;fontFamily=Noto Sans SC;fontSize=14;" edge="1" parent="1" source="s1" target="d1"><mxGeometry relative="1" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
