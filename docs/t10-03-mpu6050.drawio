@@ -1,15 +1,62 @@
-<mxfile host="app.diagrams.net">
-  <diagram name="T10-03 MPU6050 IRQ &amp; Bridge" id="t10-03">
-    <mxGraphModel dx="1200" dy="700" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1280" pageHeight="720" background="#FFFFFF">
+<mxfile host="app.diagrams.net" modified="2027-01-02T17:20:00.000Z" agent="Antigravity" version="24.7.17" type="device">
+  <diagram id="t10-03-arch" name="1-MPU6050中断DMA与上下半部优化架构图">
+    <mxGraphModel dx="1560" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1540" pageHeight="860" background="#FFFFFF">
       <root>
         <mxCell id="0"/><mxCell id="1" parent="0"/>
-        <mxCell id="i1" value="中断上半部 (ISR)&#xa;PB5 INT -> EXTI9_5_IRQHandler&#xa;启动 I2C2 + DMA1_Stream2 读 14B&#xa;DMA 完成 -> 写 RingBuf + 极速通知" style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=16;fillColor=#EFF6FF;strokeColor=#93C5FD;fontFamily=Noto Sans SC;fontSize=15;fontColor=#1E3A8A;" vertex="1" parent="1"><mxGeometry x="40" y="90" width="340" height="150" as="geometry"/></mxCell>
-        <mxCell id="d1" value="Driver 层 (bsp_mpuxxx_driver)&#xa;reg.h / reg_bit.h 寄存器分离&#xa;register_callback 反向注册解耦&#xa;circular_buffer 14B 槽位防护" style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=16;fillColor=#F5F3FF;strokeColor=#C4B5FD;fontFamily=Noto Sans SC;fontSize=15;fontColor=#5B21B6;" vertex="1" parent="1"><mxGeometry x="450" y="90" width="350" height="150" as="geometry"/></mxCell>
-        <mxCell id="u1" value="Handler + Unpack 下半部线程&#xa;线程上下文解包 14B 大端补码&#xa;Acc/16384 · Gyro/131 · Temp/340+36.53&#xa;重计算全离 ISR，保证零丢中断" style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=16;fillColor=#ECFDF5;strokeColor=#6EE7B7;fontFamily=Noto Sans SC;fontSize=15;fontColor=#065F46;" vertex="1" parent="1"><mxGeometry x="870" y="90" width="350" height="150" as="geometry"/></mxCell>
-        <mxCell id="b1" value="STM32F411CEUx @ 100 MHz 真机 EXTI-&gt;SWIER + DWT 实测 (100 次均值)&#xa;• 中断进入延迟 Entry：35~38 cyc (0.35~0.38 us)&#xa;• GlobalFlag: 18 cyc (0.18 us) &lt; TaskNotify: 137 cyc (1.37 us) &lt; BinarySem: 186 cyc (1.86 us) &lt; Queue14B: 331 cyc (3.31 us)" style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=16;fillColor=#FFFBEB;strokeColor=#FCD34D;fontFamily=Noto Sans SC;fontSize=15;fontColor=#92400E;" vertex="1" parent="1"><mxGeometry x="40" y="330" width="1180" height="135" as="geometry"/></mxCell>
-        <mxCell id="e1" value="回调解耦" style="endArrow=block;strokeColor=#2563EB;strokeWidth=2.5;fontFamily=Noto Sans SC;fontSize=14;" edge="1" parent="1" source="i1" target="d1"><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e2" value="异步唤醒" style="endArrow=block;strokeColor=#7C3AED;strokeWidth=2.5;fontFamily=Noto Sans SC;fontSize=14;" edge="1" parent="1" source="d1" target="u1"><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e3" value="DWT实测" style="endArrow=block;strokeColor=#D97706;strokeWidth=2.5;fontFamily=Noto Sans SC;fontSize=14;" edge="1" parent="1" source="i1" target="b1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="title" value="T10-03 MPU6050 六轴驱动与中断上下半部优化架构图（10-8～10-11：硬件 IIC+DMA+回调解耦+DWT实测）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#4c1d95;strokeColor=#4c1d95;fontColor=#ffffff;fontFamily=Noto Sans SC;fontSize=18;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="30" y="20" width="1480" height="48" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="lane1" value="中断上半部：ISR 上下文（争分夺秒）" style="swimlane;startSize=36;fillColor=#eff6ff;strokeColor=#3b82f6;fontColor=#1e3a8a;fontFamily=Noto Sans SC;fontSize=15;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="30" y="90" width="400" height="430" as="geometry"/>
+        </mxCell>
+        <mxCell id="i1" value="EXTI9_5_IRQHandler (PB5 INT 下降沿)&#xa;• HAL_GPIO_EXTI_Callback 调已注册回调&#xa;• 启动 I2C2 + DMA1_Stream2 连续读 14B&#xa;• CPU 不等待 IIC 波形，立刻退出 ISR" style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=12;fillColor=#ffffff;strokeColor=#2563eb;fontFamily=Noto Sans SC;fontSize=14;fontColor=#0f172a;" vertex="1" parent="lane1">
+          <mxGeometry x="20" y="58" width="360" height="125" as="geometry"/>
+        </mxCell>
+        <mxCell id="i2" value="DMA1_Stream2_IRQHandler (传输完成)&#xa;• HAL_I2C_MemRxCpltCallback (已补 NULL 防护)&#xa;• 推进 circular_buf 写槽位 wflag&#xa;• 发送极速通知唤醒下半部任务" style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=12;fillColor=#dbeafe;strokeColor=#2563eb;fontFamily=Noto Sans SC;fontSize=14;fontColor=#1e3a8a;" vertex="1" parent="lane1">
+          <mxGeometry x="20" y="220" width="360" height="135" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="lane2" value="驱动与缓冲层：bsp_mpuxxx_driver + circular_buffer" style="swimlane;startSize=36;fillColor=#f5f3ff;strokeColor=#7c3aed;fontColor=#5b21b6;fontFamily=Noto Sans SC;fontSize=15;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="540" y="90" width="440" height="430" as="geometry"/>
+        </mxCell>
+        <mxCell id="d1" value="寄存器分离 + 反向回调注册解耦&#xa;• bsp_mpu6050_reg.h / bsp_mpu6050_reg_bit.h&#xa;• register_callback() / register_callback_dma()&#xa;• 隐藏 Driver 内部结构体，防普通线程误调 ISR" style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=12;fillColor=#ffffff;strokeColor=#7c3aed;fontFamily=Noto Sans SC;fontSize=14;fontColor=#0f172a;" vertex="1" parent="lane2">
+          <mxGeometry x="20" y="58" width="400" height="125" as="geometry"/>
+        </mxCell>
+        <mxCell id="d2" value="14B 槽位环形缓冲（circular_buffer.c）&#xa;• DMA 直写 wflag 槽位，unpack 读 rflag 槽位&#xa;• 审阅修复：buffer_init 判 NULL 漏 return / size=0 除零&#xa;• 宿主机 SWUT 5/5 PASS（边界+绕回+14B拆包）" style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=12;fillColor=#ede9fe;strokeColor=#7c3aed;fontFamily=Noto Sans SC;fontSize=14;fontColor=#4c1d95;" vertex="1" parent="lane2">
+          <mxGeometry x="20" y="220" width="400" height="135" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="lane3" value="中断下半部：Handler + unpack_task 线程" style="swimlane;startSize=36;fillColor=#ecfdf5;strokeColor=#10b981;fontColor=#065f46;fontFamily=Noto Sans SC;fontSize=15;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1090" y="90" width="420" height="430" as="geometry"/>
+        </mxCell>
+        <mxCell id="u1" value="bsp_mpuxxx_handler（任务协调与初始化）&#xa;• 管理队列 / 二值信号量 / TaskNotify 句柄&#xa;• 开机探测 I2C2 (0xD0)，无实物传感器自动跳过采样" style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=12;fillColor=#ffffff;strokeColor=#059669;fontFamily=Noto Sans SC;fontSize=14;fontColor=#0f172a;" vertex="1" parent="lane3">
+          <mxGeometry x="20" y="58" width="380" height="125" as="geometry"/>
+        </mxCell>
+        <mxCell id="u2" value="unpack_task（线程上下文执行重计算）&#xa;• 14B 大端拼装 int16_t 补码&#xa;• Acc = raw / 16384.0f (±2g)&#xa;• Gyro = raw / 131.0f (±250 dps)&#xa;• Temp = raw / 340.0f + 36.53f" style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=12;fillColor=#d1fae5;strokeColor=#059669;fontFamily=Noto Sans SC;fontSize=14;fontColor=#065f46;" vertex="1" parent="lane3">
+          <mxGeometry x="20" y="220" width="380" height="145" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="lane4" value="STM32F411CEUx @ 100 MHz 真机 EXTI-&gt;SWIER + DWT-&gt;CYCCNT 实测基准（100 次均值，100 cyc = 1.00 us）" style="swimlane;startSize=36;fillColor=#fffbeb;strokeColor=#f59e0b;fontColor=#92400e;fontFamily=Noto Sans SC;fontSize=15;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="30" y="595" width="1480" height="235" as="geometry"/>
+        </mxCell>
+        <mxCell id="b1" value="1. GlobalFlag (volatile=1)&#xa;Entry = 35 cyc&#xa;ISR Avg = 18 cyc (0.18 us)&#xa;最快（1.0×）｜需轮询" style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=12;fillColor=#dcfce7;strokeColor=#16a34a;fontFamily=Noto Sans SC;fontSize=14;fontColor=#14532d;fontStyle=1;" vertex="1" parent="lane4">
+          <mxGeometry x="24" y="60" width="340" height="145" as="geometry"/>
+        </mxCell>
+        <mxCell id="b2" value="2. TaskNotifyFromISR&#xa;Entry = 38 cyc&#xa;ISR Avg = 137 cyc (1.37 us)&#xa;RTOS 首选（7.6×）｜零额外RAM" style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=12;fillColor=#dbeafe;strokeColor=#2563eb;fontFamily=Noto Sans SC;fontSize=14;fontColor=#1e3a8a;fontStyle=1;" vertex="1" parent="lane4">
+          <mxGeometry x="388" y="60" width="340" height="145" as="geometry"/>
+        </mxCell>
+        <mxCell id="b3" value="3. BinarySemaphoreFromISR&#xa;Entry = 38 cyc&#xa;ISR Avg = 186 cyc (1.86 us)&#xa;通用同步（10.3×）｜Max 395" style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=12;fillColor=#fef3c7;strokeColor=#d97706;fontFamily=Noto Sans SC;fontSize=14;fontColor=#78350f;" vertex="1" parent="lane4">
+          <mxGeometry x="752" y="60" width="340" height="145" as="geometry"/>
+        </mxCell>
+        <mxCell id="b4" value="4. QueueSendFromISR (14B)&#xa;Entry = 38 cyc&#xa;ISR Avg = 331 cyc (3.31 us)&#xa;含内存拷贝（18.4×）｜最慢" style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=12;fillColor=#fee2e2;strokeColor=#dc2626;fontFamily=Noto Sans SC;fontSize=14;fontColor=#991b1b;" vertex="1" parent="lane4">
+          <mxGeometry x="1116" y="60" width="340" height="145" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="e1" value="反向注册回调" style="edgeStyle=orthogonalEdgeStyle;exitX=0;exitY=0.5;entryX=1;entryY=0.5;strokeColor=#2563eb;strokeWidth=2.5;fontFamily=Noto Sans SC;fontSize=14;fontColor=#1d4ed8;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="d1" target="i1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e2" value="DMA 写槽位" style="edgeStyle=orthogonalEdgeStyle;exitX=1;exitY=0.5;entryX=0;entryY=0.5;strokeColor=#7c3aed;strokeWidth=2.5;fontFamily=Noto Sans SC;fontSize=14;fontColor=#5b21b6;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="i2" target="d2"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e3" value="读取14B解包" style="edgeStyle=orthogonalEdgeStyle;exitX=1;exitY=0.5;entryX=0;entryY=0.5;strokeColor=#059669;strokeWidth=2.5;fontFamily=Noto Sans SC;fontSize=14;fontColor=#047857;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="d2" target="u2"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e4" value="EXTI-&gt;SWIER + DWT 实测验证" style="edgeStyle=orthogonalEdgeStyle;exitX=0.5;exitY=1;entryX=0.14;entryY=0;strokeColor=#d97706;strokeWidth=2.5;fontFamily=Noto Sans SC;fontSize=14;fontColor=#b45309;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="i2" target="lane4"><mxGeometry relative="1" as="geometry"/></mxCell>
       </root>
     </mxGraphModel>
   </diagram>
