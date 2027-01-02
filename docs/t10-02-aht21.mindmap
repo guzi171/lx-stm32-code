@@ -1,66 +1,88 @@
 {
-  "id": "root",
-  "text": "T10-02 AHT21 驱动全链路 (10-2~10-7)",
-  "children": [
-    {
-      "id": "c1",
-      "text": "10-2 模拟 IIC 与数据手册方法论",
-      "children": [
-        {
-          "id": "c1a",
-          "text": "PB13(SDA)/PB14(SCL) 开漏输出 + 外部上拉电阻"
-        },
-        {
-          "id": "c1b",
-          "text": "地址 0x38 (写 0x70 / 读 0x71)，上电 40ms 查 (status & 0x18)==0x18"
-        },
-        {
-          "id": "c1c",
-          "text": "发 0xAC 0x33 0x00 等 80ms，轮询 (status & 0x80)==0 读 7B + CRC8"
-        }
-      ]
-    },
-    {
-      "id": "c2",
-      "text": "10-3/10-4 Driver.h & Driver.c 工程化",
-      "children": [
-        {
-          "id": "c2a",
-          "text": "6 项防御：const/空指针/重复构造/未初始化/is_busy重入/临界区"
-        },
-        {
-          "id": "c2b",
-          "text": "修复原版 4 Bug：&&0x08 误用、&0x80==0x80 优先级、漏 CRC8、负温无符号下溢"
-        }
-      ]
-    },
-    {
-      "id": "c3",
-      "text": "10-5/10-7 Handler 异步与新鲜度缓存",
-      "children": [
-        {
-          "id": "c3a",
-          "text": "二级指针创建队列 (&p_event_queue)，单入口异步回调通知 APP"
-        },
-        {
-          "id": "c3b",
-          "text": "(now - last_tick) <= max_age_ms 命中缓存跳过 80ms 硬件采样"
-        }
-      ]
-    },
-    {
-      "id": "c4",
-      "text": "10-6 SWUT 单元测试实证",
-      "children": [
-        {
-          "id": "c4a",
-          "text": "gcc -Wall -Wextra -Werror -Wpedantic 零警告静态检查"
-        },
-        {
-          "id": "c4b",
-          "text": "Mock I2C + Mock OS 动态测试 12/12 PASS（无实物模块，实机波形待补）"
-        }
-      ]
-    }
-  ]
+  "version": 1,
+  "root": {
+    "id": "root",
+    "text": "T10-02 AHT21 温湿度驱动全链路（10-2～10-7）",
+    "isExpanded": true,
+    "children": [
+      {
+        "id": "c1",
+        "text": "10-2 模拟 IIC & 数据手册",
+        "isExpanded": true,
+        "children": [
+          {
+            "id": "c1a",
+            "text": "PB13(SDA)/PB14(SCL) 开漏输出 + 外部上拉",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "c1b",
+            "text": "写 0x70 / 读 0x71，上电 40ms 查 0x18 校准，采样等 80ms 查 0x80 忙位",
+            "isExpanded": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "c2",
+        "text": "10-3/10-4 Driver 6项防御 & 修4Bug",
+        "isExpanded": true,
+        "children": [
+          {
+            "id": "c2a",
+            "text": "const/判空/重复构造/未初始化/is_busy/软IIC临界区",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "c2b",
+            "text": "修 &&0x08、&0x80==0x80 优先级、补 7B CRC8(0x31)、修负温无符号下溢",
+            "isExpanded": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "c3",
+        "text": "10-5/10-7 Handler 异步与新鲜度缓存",
+        "isExpanded": true,
+        "children": [
+          {
+            "id": "c3a",
+            "text": "二级指针 &p_event_queue 创建队列，回调异步送达结果",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "c3b",
+            "text": "(now - last) <= max_age_ms 命中缓存跳过 80ms IIC，无符号防回绕",
+            "isExpanded": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "c4",
+        "text": "10-6 SWUT 实证",
+        "isExpanded": true,
+        "children": [
+          {
+            "id": "c4a",
+            "text": "gcc -std=c99 -Wall -Wextra -Werror -Wpedantic 零警告",
+            "isExpanded": true,
+            "children": []
+          },
+          {
+            "id": "c4b",
+            "text": "12/12 Mock 用例全通过；Keil 0E/0W（无实物模块，实机波形待补）",
+            "isExpanded": true,
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  "layout": "right",
+  "theme": "classic"
 }
