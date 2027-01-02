@@ -1,0 +1,17 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="T09-04 SystemView" id="t09-04">
+    <mxGraphModel dx="1200" dy="700" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1280" pageHeight="720" background="#FFFFFF">
+      <root>
+        <mxCell id="0"/><mxCell id="1" parent="0"/>
+        <mxCell id="b1" value="FreeRTOS V10.3.1 钩子&#xa;任务切换 / 队列 / Mutex / ISR" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EFF6FF;strokeColor=#93C5FD;fontFamily=Noto Sans SC;fontSize=15;fontColor=#1E3A8A;" vertex="1" parent="1"><mxGeometry x="60" y="160" width="240" height="100" as="geometry"/></mxCell>
+        <mxCell id="b2" value="DWT->CYCCNT 时间戳&#xa;100 MHz (10 ns) + ICSR&amp;0x1FFu" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F0FDF4;strokeColor=#86EFAC;fontFamily=Noto Sans SC;fontSize=15;fontColor=#166534;" vertex="1" parent="1"><mxGeometry x="350" y="160" width="260" height="100" as="geometry"/></mxCell>
+        <mxCell id="b3" value="_SEGGER_RTT 上行缓冲&#xa;0x20004AE0 (4096 B, 无锁写)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFBEB;strokeColor=#FCD34D;fontFamily=Noto Sans SC;fontSize=15;fontColor=#92400E;" vertex="1" parent="1"><mxGeometry x="660" y="160" width="250" height="100" as="geometry"/></mxCell>
+        <mxCell id="b4" value="SystemView V3.60d&#xa;SWD 4 MHz · 0 Overflow" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F5F3FF;strokeColor=#C4B5FD;fontFamily=Noto Sans SC;fontSize=15;fontColor=#5B21B6;" vertex="1" parent="1"><mxGeometry x="960" y="160" width="250" height="100" as="geometry"/></mxCell>
+        <mxCell id="e1" style="endArrow=block;strokeColor=#64748B;strokeWidth=2;" edge="1" parent="1" source="b1" target="b2"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e2" style="endArrow=block;strokeColor=#64748B;strokeWidth=2;" edge="1" parent="1" source="b2" target="b3"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e3" style="endArrow=block;strokeColor=#64748B;strokeWidth=2;" edge="1" parent="1" source="b3" target="b4"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="b5" value="关键实测发现：&#xa;• 无 osDelay：adcTask 占 97.62% (阻塞 printf)，Idle 0.00%&#xa;• 加 osDelay(5)：adcTask 降至 45.01%，Idle 升至 52.10%&#xa;• 事件 #173651 捕获 vTaskPriorityInherit 互斥锁优先级继承" style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=16;fillColor=#F8FAFC;strokeColor=#CBD5E1;fontFamily=Noto Sans SC;fontSize=15;fontColor=#0F172A;" vertex="1" parent="1"><mxGeometry x="60" y="320" width="1150" height="140" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

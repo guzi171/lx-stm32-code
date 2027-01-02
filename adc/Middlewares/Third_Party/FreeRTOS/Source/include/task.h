@@ -1440,6 +1440,7 @@ TaskHandle_t xTaskGetHandle( const char *pcNameToQuery ) PRIVILEGED_FUNCTION; /*
  * xTask was created.
  */
 UBaseType_t uxTaskGetStackHighWaterMark( TaskHandle_t xTask ) PRIVILEGED_FUNCTION;
+uint8_t* pxTaskGetStackStart( TaskHandle_t xTask ) PRIVILEGED_FUNCTION;
 
 /**
  * task.h

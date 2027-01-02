@@ -57,6 +57,7 @@ SemaphoreHandle_t xMutex = NULL;
 /* Private macro -------------------------------------------------------------*/
 /* USER CODE BEGIN PM */
 extern ADC_HandleTypeDef hadc1;
+extern volatile uint8_t g_dma_isr_yield_reported;
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
@@ -335,6 +336,7 @@ void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc)
 	uint32_t send2_flag = 0xAA; 	// 标志位
 
 	xQueueSendToBackFromISR(xQueue1, &send2_flag, &xSend2);
+	g_dma_isr_yield_reported = 1;
 	portYIELD_FROM_ISR(xSend2);
 }
 
@@ -345,6 +347,7 @@ void HAL_ADC_ErrorCallback(ADC_HandleTypeDef *hadc)
 	uint32_t err_flag = 0xEE;
 
 	xQueueSendToBackFromISR(xQueue1, &err_flag, &xHigherPriorityTaskWoken);
+	g_dma_isr_yield_reported = 1;
 	portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
 }
 

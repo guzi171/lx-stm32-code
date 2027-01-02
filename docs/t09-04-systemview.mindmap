@@ -1,0 +1,64 @@
+{
+  "id": "root",
+  "text": "T09-04 SystemView 移植与使用",
+  "children": [
+    {
+      "id": "c1",
+      "text": "核心原理",
+      "children": [
+        {
+          "id": "c1a",
+          "text": "RTOS 跟踪宏 (SWITCHED_IN/OUT, QUEUE, PRIORITY_INHERIT)"
+        },
+        {
+          "id": "c1b",
+          "text": "DWT->CYCCNT 100 MHz -> 10 ns 时间戳"
+        },
+        {
+          "id": "c1c",
+          "text": "RTT 上行环形缓冲 4096 B + SWD 4 MHz"
+        }
+      ]
+    },
+    {
+      "id": "c2",
+      "text": "移植避坑",
+      "children": [
+        {
+          "id": "c2a",
+          "text": "ARMCC V5 设 RTT_USE_ASM=0 (去掉 .S)"
+        },
+        {
+          "id": "c2b",
+          "text": "ICSR & 0x1FFu 识别 IRQ >= 48 (DMA2_Stream0 #72)"
+        },
+        {
+          "id": "c2c",
+          "text": "SEGGER_SYSVIEW_Conf() 放 SystemClock_Config() 之后"
+        },
+        {
+          "id": "c2d",
+          "text": "早期蝶阀项目 V3.5.2 闪退 -> 换 V3.6.2 解决"
+        }
+      ]
+    },
+    {
+      "id": "c3",
+      "text": "真机实测",
+      "children": [
+        {
+          "id": "c3a",
+          "text": "基线 23.12 s / 173,660 事件 / 0 Overflow"
+        },
+        {
+          "id": "c3b",
+          "text": "adcTask 97.62% -> 加 osDelay(5) 降至 45.01%"
+        },
+        {
+          "id": "c3c",
+          "text": "活捉 vTaskPriorityInherit / Disinherit 继承链"
+        }
+      ]
+    }
+  ]
+}

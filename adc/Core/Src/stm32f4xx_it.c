@@ -22,6 +22,7 @@
 #include "stm32f4xx_it.h"
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "SEGGER_SYSVIEW.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -60,7 +61,7 @@ extern ADC_HandleTypeDef hadc1;
 extern TIM_HandleTypeDef htim1;
 
 /* USER CODE BEGIN EV */
-
+volatile uint8_t g_dma_isr_yield_reported = 0;
 /* USER CODE END EV */
 
 /******************************************************************************/
@@ -195,11 +196,15 @@ void TIM1_UP_TIM10_IRQHandler(void)
 void DMA2_Stream0_IRQHandler(void)
 {
   /* USER CODE BEGIN DMA2_Stream0_IRQn 0 */
-
+  g_dma_isr_yield_reported = 0;
+  SEGGER_SYSVIEW_RecordEnterISR();
   /* USER CODE END DMA2_Stream0_IRQn 0 */
   HAL_DMA_IRQHandler(&hdma_adc1);
   /* USER CODE BEGIN DMA2_Stream0_IRQn 1 */
-
+  if (g_dma_isr_yield_reported == 0)
+  {
+    SEGGER_SYSVIEW_RecordExitISR();
+  }
   /* USER CODE END DMA2_Stream0_IRQn 1 */
 }
 
